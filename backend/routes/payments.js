@@ -56,9 +56,9 @@ router.post('/request-invoice', authenticateToken, async (req, res) => {
       invoice: result.rows[0],
       bankingDetails: {
         bank: 'Bank Windhoek',
-        accountName: 'Localink (Pty) Ltd',
-        accountNumber: '1234567890',
-        branchCode: '123456',
+        accountType: 'CHK',
+        accountNumber: '8058902191',
+        branchCode: '483-871',
         reference: invoiceNumber,
       },
       instructions: 'Please transfer the exact amount and upload proof of payment below.',
