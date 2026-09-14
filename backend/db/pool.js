@@ -73,6 +73,22 @@ async function initializeTables() {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_disputes_provider ON disputes(provider_id)`);
     console.log('✅ Performance indexes ensured across all hot-path columns');
 
+    // Real per-date availability: blocked_dates lets a provider block a
+    // specific date on a car/room directly, on top of dates already
+    // covered by an actual booking. Previously the only availability
+    // signal was a single is_available on/off flag for the whole listing.
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS blocked_dates (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        service_id UUID REFERENCES services(id) ON DELETE CASCADE,
+        date DATE NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(service_id, date)
+      )
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_blocked_dates_service ON blocked_dates(service_id)`);
+    console.log('✅ blocked_dates table ensured');
+
     // Create calendar_tokens table if it doesn't exist (Google Calendar sync)
     await client.query(`
       CREATE TABLE IF NOT EXISTS calendar_tokens (

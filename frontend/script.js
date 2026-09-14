@@ -789,13 +789,27 @@ async function initBusinessPage() {
   container.innerHTML = html;
 
   if (typeof flatpickr !== 'undefined') {
-    document.querySelectorAll('[id^="bookingTime-"]').forEach(input => {
+    document.querySelectorAll('[id^="bookingTime-"]').forEach(async input => {
+      const serviceId = input.id.replace('bookingTime-', '');
+      // Fetch this service's actual blocked dates (manual blocks + dates
+      // already covered by a booking) so the calendar shows real
+      // availability instead of just letting anyone pick any date.
+      let disabledDates = [];
+      try {
+        const availRes = await fetch(`/api/services/${serviceId}/availability`);
+        if (availRes.ok) {
+          const data = await availRes.json();
+          disabledDates = data.blockedDates || [];
+        }
+      } catch (e) { console.error('Availability fetch error:', e); }
+
       flatpickr(input, {
         enableTime: true,
         dateFormat: "Y-m-d H:i",
         minDate: "today",
         time_24hr: true,
         locale: { firstDayOfWeek: 1 },
+        disable: disabledDates,
       });
     });
   }
@@ -1169,6 +1183,7 @@ async function initDashboard() {
             <button onclick="toggleServiceAvailability('${s.id}', ${s.is_available === false ? 'true' : 'false'}, this)" class="btn-secondary text-xs py-1 px-2">
               Mark ${s.is_available === false ? 'Available' : 'Unavailable'}
             </button>
+            ${(isCarRental || isAccommodation) ? `<button onclick="toggleDateManager('${s.id}')" class="btn-secondary text-xs py-1 px-2">📅 Manage Dates</button>` : ''}
             <label class="btn-secondary text-xs py-1 px-2 cursor-pointer">📷 Add Photos
               <input type="file" accept="image/*" multiple class="hidden" onchange="uploadServiceImage('${s.id}', this.files)">
             </label>
@@ -1176,6 +1191,12 @@ async function initDashboard() {
             <button onclick="deleteService('${s.id}')" class="text-red-500">Delete</button>
           </div>
         </div>
+        ${(isCarRental || isAccommodation) ? `
+          <div id="dateManager-${s.id}" class="hidden mt-3 p-3 bg-[var(--background-tertiary)] rounded-lg border border-[var(--border)]">
+            <p class="text-xs text-[var(--foreground-muted)] mb-2">Click dates to block them (e.g. maintenance, already committed elsewhere). Dates from actual bookings are blocked automatically and can't be removed here.</p>
+            <input type="text" id="dateManagerInput-${s.id}" class="w-full" placeholder="Loading calendar...">
+          </div>
+        ` : ''}
         ${s.image_urls && s.image_urls.length ? `
           <div class="flex gap-2 mt-2 flex-wrap items-center">
             ${s.image_urls.map((url, i) => `
@@ -1740,6 +1761,58 @@ window.deleteService = async (id) => {
       if (data.error) message = data.error;
     } catch (e) { /* fall back to generic message */ }
     showToast(message, 'error');
+  }
+};
+
+// ---------- Real per-date availability (Manage Dates) ----------
+const dateManagerInstances = {}; // serviceId -> flatpickr instance, so we don't reinit on every toggle
+
+window.toggleDateManager = async (serviceId) => {
+  const panel = document.getElementById(`dateManager-${serviceId}`);
+  if (!panel) return;
+  panel.classList.toggle('hidden');
+  if (panel.classList.contains('hidden')) return;
+
+  // Lazy-init: only fetch + build the calendar the first time this
+  // provider actually opens it for this car/room, not on every dashboard load.
+  if (dateManagerInstances[serviceId]) return;
+
+  const input = document.getElementById(`dateManagerInput-${serviceId}`);
+  try {
+    const [blockedRes, availRes] = await Promise.all([
+      apiFetch(`/api/services/${serviceId}/blocked-dates`),
+      fetch(`/api/services/${serviceId}/availability`),
+    ]);
+    const manualBlocks = blockedRes.ok ? await blockedRes.json() : [];
+    const allBlocked = availRes.ok ? (await availRes.json()).blockedDates : [];
+    // Dates blocked by an actual booking (not manually) can't be removed here
+    const bookedOnly = allBlocked.filter(d => !manualBlocks.includes(d));
+
+    dateManagerInstances[serviceId] = flatpickr(input, {
+      inline: true,
+      mode: 'multiple',
+      dateFormat: 'Y-m-d',
+      minDate: 'today',
+      defaultDate: manualBlocks,
+      disable: bookedOnly, // booked dates shown greyed out, can't be clicked
+      onChange: async (selectedDates, dateStr, instance) => {
+        const nowSelected = selectedDates.map(d => instance.formatDate(d, 'Y-m-d'));
+        const toAdd = nowSelected.filter(d => !manualBlocks.includes(d));
+        const toRemove = manualBlocks.filter(d => !nowSelected.includes(d));
+        for (const d of toAdd) {
+          await apiFetch(`/api/services/${serviceId}/blocked-dates`, { method: 'POST', body: JSON.stringify({ date: d }) });
+          manualBlocks.push(d);
+        }
+        for (const d of toRemove) {
+          await apiFetch(`/api/services/${serviceId}/blocked-dates/${d}`, { method: 'DELETE' });
+          manualBlocks.splice(manualBlocks.indexOf(d), 1);
+        }
+        if (toAdd.length || toRemove.length) showToast('Availability updated', 'success');
+      },
+    });
+  } catch (e) {
+    console.error('Date manager error:', e);
+    input.placeholder = 'Failed to load calendar';
   }
 };
 

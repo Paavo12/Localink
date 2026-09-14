@@ -185,6 +185,18 @@ CREATE TABLE portfolio_items (
   created_at TIMESTAMP DEFAULT NOW()
 );
 
+-- Manually blocked dates for a service (car/room/etc) -- separate from
+-- dates already booked via appointments, this is for a provider marking a
+-- specific date unavailable directly (e.g. maintenance day, already
+-- committed elsewhere off-platform).
+CREATE TABLE IF NOT EXISTS blocked_dates (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  service_id UUID REFERENCES services(id) ON DELETE CASCADE,
+  date DATE NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(service_id, date)
+);
+
 -- Performance indexes on hot-path foreign keys / filter columns.
 -- Postgres does not auto-index foreign keys, so these are added explicitly.
 CREATE INDEX IF NOT EXISTS idx_services_provider ON services(provider_id);
