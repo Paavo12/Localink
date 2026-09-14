@@ -254,6 +254,58 @@ function initBroadcastQuoteModal() {
   });
 }
 
+// ---------- Homepage: Featured (Premium) + Popular Right Now ----------
+// featuredGrid/topRatedGrid existed in index.html's markup but were never
+// actually populated by any JS -- both sections just sat permanently empty.
+function businessCardHtml(b) {
+  const open = b.hours && b.hours.length ? isOpenNow(b.hours) : null;
+  return `
+    <a href="business.html?id=${b.id}" class="block bg-[var(--card-bg)] rounded-2xl border border-[var(--border)] overflow-hidden hover:shadow-[var(--card-shadow-hover)] transition-shadow duration-300">
+      <div class="relative h-36 bg-[var(--background-tertiary)]">
+        <img src="${escapeHtml(b.cover_image_url || b.logo_url || 'https://placehold.co/400x300?text=' + encodeURIComponent(b.name))}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/400x300?text=No+Image'">
+        ${b.subscription_tier === 'premium' ? '<span class="absolute top-2 right-2 badge-premium">⭐ Featured</span>' : b.is_verified ? '<span class="absolute top-2 right-2 badge-verified">✓ Verified</span>' : ''}
+      </div>
+      <div class="p-4">
+        <h3 class="font-bold text-sm truncate">${escapeHtml(b.name)}</h3>
+        <p class="text-xs text-[var(--foreground-muted)] mt-0.5">${escapeHtml(b.category || '')}</p>
+        <div class="flex items-center justify-between mt-2">
+          ${b.avg_rating > 0 ? `<span class="text-xs">⭐ ${parseFloat(b.avg_rating).toFixed(1)}</span>` : '<span></span>'}
+          ${open !== null ? `<span class="text-xs ${open ? 'text-green-500' : 'text-red-500'}">${open ? 'Open' : 'Closed'}</span>` : ''}
+        </div>
+      </div>
+    </a>
+  `;
+}
+
+async function loadFeaturedProviders() {
+  try {
+    const res = await fetch('/api/businesses?tier=premium&limit=4');
+    if (!res.ok) return;
+    const businesses = await res.json();
+    if (businesses.length === 0) return; // keep section hidden if no premium providers yet
+    document.getElementById('featuredGrid').innerHTML = businesses.map(businessCardHtml).join('');
+    document.getElementById('featuredSection').style.display = '';
+  } catch (e) { console.error('Featured providers error:', e); }
+}
+
+async function loadTopRated() {
+  const grid = document.getElementById('topRatedGrid');
+  if (!grid) return;
+  try {
+    const res = await fetch('/api/businesses?rating=4&limit=8');
+    if (!res.ok) throw new Error('Failed to load');
+    const businesses = await res.json();
+    if (businesses.length === 0) {
+      grid.innerHTML = '<p class="col-span-full text-center text-[var(--foreground-muted)] py-8">No businesses found yet.</p>';
+      return;
+    }
+    grid.innerHTML = businesses.map(businessCardHtml).join('');
+  } catch (e) {
+    console.error('Top rated error:', e);
+    grid.innerHTML = '<p class="col-span-full text-center text-red-500 py-8">Could not load businesses.</p>';
+  }
+}
+
 // ---------- Helper: Open Now ----------
 function isOpenNow(hours) {
   const now = new Date();
@@ -2586,6 +2638,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   else if (path.includes('dashboard.html')) initDashboard();
   else if (path === '/' || path.includes('index.html')) {
     loadTestimonials();
+    loadFeaturedProviders();
+    loadTopRated();
   }
 });
 

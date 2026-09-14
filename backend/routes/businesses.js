@@ -5,10 +5,11 @@ const router = express.Router();
 
 // GET /api/businesses – search with tier ranking + filtering (city, rating)
 router.get('/', async (req, res) => {
-  let { search, category, city, rating, limit, offset } = req.query;
+  let { search, category, city, rating, tier, limit, offset } = req.query;
   search = search ? search.trim() : '';
   category = category ? category.trim() : '';
   city = city ? city.trim() : '';
+  tier = tier ? tier.trim().toLowerCase() : '';
   rating = rating ? parseFloat(rating) : null;
   limit = parseInt(limit) || 20;
   offset = parseInt(offset) || 0;
@@ -62,6 +63,12 @@ router.get('/', async (req, res) => {
   if (rating !== null && !isNaN(rating)) {
     conditions.push(`COALESCE((SELECT AVG(rating) FROM reviews WHERE provider_id = p.user_id), 0) >= $${params.length+1}`);
     params.push(rating);
+  }
+
+  // Subscription tier filter (used by the homepage's Premium-only Featured slot)
+  if (tier && ['basic', 'verified', 'premium'].includes(tier)) {
+    conditions.push(`p.subscription_tier = $${params.length+1}`);
+    params.push(tier);
   }
 
   if (conditions.length > 0) {

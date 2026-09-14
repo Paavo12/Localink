@@ -97,6 +97,13 @@ router.put('/:id/respond', authenticateToken, async (req, res) => {
     if (check.rows[0].provider_id !== req.user.id) {
       return res.status(403).json({ error: 'Not authorized' });
     }
+    // Review responses are a Verified/Premium perk on the pricing page --
+    // previously this was open to every provider regardless of tier.
+    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    if (tier === 'basic') {
+      return res.status(403).json({ error: 'Replying to reviews is available on Verified and Premium plans. Upgrade to reply.' });
+    }
     await pool.query(
       `UPDATE reviews SET response = $1, responded_at = NOW() WHERE id = $2`,
       [response.trim(), id]

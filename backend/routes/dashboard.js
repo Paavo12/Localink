@@ -12,6 +12,19 @@ function cleanPrice(price) {
   return isNaN(num) ? null : num;
 }
 
+// Subscription tier limits -- these back the actual claims on the pricing
+// page (basic isn't shown there, so it gets a sensible free-tier default).
+// Centralized here so every place that needs to check a limit uses the
+// same numbers, rather than each route re-inventing its own.
+function getTierLimits(tier) {
+  const limits = {
+    basic: { maxServices: 5, maxDescriptionLength: 500, analyticsDays: 0 },
+    verified: { maxServices: 15, maxDescriptionLength: 1000, analyticsDays: 7 },
+    premium: { maxServices: Infinity, maxDescriptionLength: 5000, analyticsDays: 30 },
+  };
+  return limits[tier] || limits.basic;
+}
+
 // Validation chains
 const profileValidation = [
   body('business_name').notEmpty().trim().escape().withMessage('Business name is required'),
@@ -113,6 +126,27 @@ router.post('/services', authenticateToken, serviceValidation, async (req, res) 
     return res.status(400).json({ error: 'Invalid price' });
   }
   try {
+    // Enforce the actual tier limits promised on the pricing page: Basic
+    // gets 5 services, Verified 15, Premium unlimited. Also enforce the
+    // description length limit (500 / 1000 / 5000 chars respectively).
+    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    const limits = getTierLimits(tier);
+
+    if (description && description.length > limits.maxDescriptionLength) {
+      return res.status(403).json({
+        error: `Description is too long for your ${tier} plan (max ${limits.maxDescriptionLength} characters). Upgrade your plan for a longer description.`
+      });
+    }
+
+    const countRes = await pool.query('SELECT COUNT(*) FROM services WHERE provider_id = $1 AND is_active = true', [req.user.id]);
+    const currentCount = parseInt(countRes.rows[0].count, 10);
+    if (currentCount >= limits.maxServices) {
+      return res.status(403).json({
+        error: `You've reached the ${limits.maxServices} service limit for your ${tier} plan. Upgrade your plan to add more.`
+      });
+    }
+
     const result = await pool.query(
       `INSERT INTO services (provider_id, name, description, price, duration_minutes) 
        VALUES ($1, $2, $3, $4, $5) RETURNING *`,
@@ -136,6 +170,15 @@ router.put('/services/:id', authenticateToken, serviceValidation, async (req, re
     return res.status(400).json({ error: 'Invalid price' });
   }
   try {
+    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    const limits = getTierLimits(tier);
+    if (description && description.length > limits.maxDescriptionLength) {
+      return res.status(403).json({
+        error: `Description is too long for your ${tier} plan (max ${limits.maxDescriptionLength} characters). Upgrade your plan for a longer description.`
+      });
+    }
+
     await pool.query(
       `UPDATE services SET name=$1, description=$2, price=$3, duration_minutes=$4 
        WHERE id=$5 AND provider_id=$6`,
@@ -258,8 +301,19 @@ router.post('/track-view', authenticateToken, async (req, res) => {
 
 // ---------- Profile views chart ----------
 router.get('/profile-views-chart', authenticateToken, async (req, res) => {
-  const days = 30;
   try {
+    // Actually honor the pricing page's claim: Verified gets 7 days,
+    // Premium gets 30. Previously this was hardcoded to 30 for every tier,
+    // so Verified and Premium saw identical data despite the price
+    // difference. Basic has no access at all (enforced on the frontend by
+    // not calling this endpoint for basic, but double-checked here too).
+    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    const limits = getTierLimits(tier);
+    if (limits.analyticsDays === 0) {
+      return res.status(403).json({ error: 'Analytics is available on Verified and Premium plans.' });
+    }
+    const days = limits.analyticsDays; // controlled value from our own lookup table, never user input -- safe to interpolate
     const result = await pool.query(
       `SELECT DATE(viewed_at) as date, COUNT(*) as count 
        FROM profile_views 
