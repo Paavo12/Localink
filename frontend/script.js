@@ -1166,7 +1166,7 @@ async function initDashboard() {
             <span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.is_available === false ? 'bg-red-500/20 text-red-500' : 'bg-green-500/20 text-green-500'}">${s.is_available === false ? 'Unavailable' : 'Available'}</span>
           </div>
           <div class="flex gap-2">
-            <button onclick="toggleServiceAvailability('${s.id}', ${s.is_available === false ? 'true' : 'false'})" class="btn-secondary text-xs py-1 px-2">
+            <button onclick="toggleServiceAvailability('${s.id}', ${s.is_available === false ? 'true' : 'false'}, this)" class="btn-secondary text-xs py-1 px-2">
               Mark ${s.is_available === false ? 'Available' : 'Unavailable'}
             </button>
             <label class="btn-secondary text-xs py-1 px-2 cursor-pointer">📷 Add Photos
@@ -1759,14 +1759,28 @@ window.archiveService = async (id) => {
   }
 };
 
-window.toggleServiceAvailability = async (id, makeAvailable) => {
+window.toggleServiceAvailability = async (id, makeAvailable, btnEl) => {
   const res = await apiFetch(`/api/dashboard/services/${id}/availability`, {
     method: 'PUT',
     body: JSON.stringify({ is_available: makeAvailable })
   });
   if (res.ok) {
     showToast(makeAvailable ? 'Marked as available' : 'Marked as unavailable', 'success');
-    location.reload();
+    // Update this one card in place instead of reloading the whole
+    // dashboard -- the toggle only ever affects this single card's own
+    // status badge and button label.
+    if (btnEl) {
+      const isNowAvailable = makeAvailable === true || makeAvailable === 'true';
+      const badge = btnEl.closest('div.p-3')?.querySelector('span.ml-2');
+      if (badge) {
+        badge.textContent = isNowAvailable ? 'Available' : 'Unavailable';
+        badge.className = `ml-2 text-xs px-2 py-0.5 rounded-full ${isNowAvailable ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'}`;
+      }
+      btnEl.textContent = `Mark ${isNowAvailable ? 'Unavailable' : 'Available'}`;
+      btnEl.setAttribute('onclick', `toggleServiceAvailability('${id}', ${!isNowAvailable}, this)`);
+    } else {
+      location.reload(); // fallback if called without a button reference
+    }
   } else {
     showToast('Failed to update availability', 'error');
   }

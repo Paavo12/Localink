@@ -5,6 +5,7 @@ const pool = require('../db/pool');
 
 // Get active banners (public)
 router.get('/', async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=60');
   try {
     const result = await pool.query(
       `SELECT * FROM banners 

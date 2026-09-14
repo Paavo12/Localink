@@ -16,11 +16,20 @@ cloudinary.config({
  */
 const uploadBuffer = (buffer, options = {}) => {
   return new Promise((resolve, reject) => {
+    // Default every ordinary image upload (logos, covers, service/car/room
+    // photos, portfolio) to Cloudinary's automatic quality + format
+    // optimization -- this serves a compressed, modern format (e.g. WebP)
+    // to each browser automatically, with no visible quality loss, cutting
+    // page-load size substantially. Skipped when the caller already
+    // specifies their own transformation, or explicitly sets resource_type
+    // (as payments.js does for proof-of-payment uploads, which can be a
+    // PDF or any other file type -- those should never be transformed).
+    const shouldAutoOptimize = !options.transformation && !options.resource_type;
     const uploadStream = cloudinary.uploader.upload_stream(
       {
         folder: options.folder || 'localink',
         public_id: options.public_id || undefined,
-        transformation: options.transformation || [],
+        transformation: options.transformation || (shouldAutoOptimize ? [{ quality: 'auto', fetch_format: 'auto' }] : []),
         ...options,
       },
       (error, result) => {

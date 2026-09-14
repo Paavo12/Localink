@@ -42,6 +42,37 @@ async function initializeTables() {
     `);
     console.log('✅ subscription_payments index ensured');
 
+    // Performance: index every hot-path foreign key / filter column.
+    // Postgres does NOT auto-index foreign keys (unlike some other
+    // databases), and only one index existed anywhere in this database
+    // before this -- every query filtering or joining on provider_id,
+    // client_id, category, etc. was doing a full table scan. All of these
+    // are safe, additive, and only help query speed as data grows; they
+    // don't change any behavior.
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_services_provider ON services(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_provider_profiles_category ON provider_profiles(category)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_provider_profiles_tier ON provider_profiles(subscription_tier)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_appointments_provider ON appointments(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_appointments_client ON appointments(client_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_appointments_service ON appointments(service_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_reviews_provider ON reviews(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_business_hours_provider ON business_hours(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_portfolio_items_provider ON portfolio_items(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_profile_views_provider ON profile_views(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_anonymous_comments_provider ON anonymous_comments(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_reports_provider ON reports(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_payment_requests_user ON payment_requests(user_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_quote_recipients_provider ON quote_recipients(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_quote_recipients_quote ON quote_recipients(quote_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_messages_receiver ON messages(receiver_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_message_conversations_client ON message_conversations(client_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_message_conversations_provider ON message_conversations(provider_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_disputes_client ON disputes(client_id)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_disputes_provider ON disputes(provider_id)`);
+    console.log('✅ Performance indexes ensured across all hot-path columns');
+
     // Create calendar_tokens table if it doesn't exist (Google Calendar sync)
     await client.query(`
       CREATE TABLE IF NOT EXISTS calendar_tokens (

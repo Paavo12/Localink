@@ -184,3 +184,20 @@ CREATE TABLE portfolio_items (
   sort_order INT DEFAULT 0,
   created_at TIMESTAMP DEFAULT NOW()
 );
+
+-- Performance indexes on hot-path foreign keys / filter columns.
+-- Postgres does not auto-index foreign keys, so these are added explicitly.
+CREATE INDEX IF NOT EXISTS idx_services_provider ON services(provider_id);
+CREATE INDEX IF NOT EXISTS idx_provider_profiles_category ON provider_profiles(category);
+CREATE INDEX IF NOT EXISTS idx_provider_profiles_tier ON provider_profiles(subscription_tier);
+CREATE INDEX IF NOT EXISTS idx_appointments_provider ON appointments(provider_id);
+CREATE INDEX IF NOT EXISTS idx_appointments_client ON appointments(client_id);
+CREATE INDEX IF NOT EXISTS idx_appointments_service ON appointments(service_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_provider ON reviews(provider_id);
+CREATE INDEX IF NOT EXISTS idx_business_hours_provider ON business_hours(provider_id);
+CREATE INDEX IF NOT EXISTS idx_portfolio_items_provider ON portfolio_items(provider_id);
+CREATE INDEX IF NOT EXISTS idx_profile_views_provider ON profile_views(provider_id);
+CREATE INDEX IF NOT EXISTS idx_anonymous_comments_provider ON anonymous_comments(provider_id);
+CREATE INDEX IF NOT EXISTS idx_reports_provider ON reports(provider_id);
+CREATE INDEX IF NOT EXISTS idx_payment_requests_user ON payment_requests(user_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);

@@ -5,6 +5,11 @@ const router = express.Router();
 
 // GET /api/businesses – search with tier ranking + filtering (city, rating)
 router.get('/', async (req, res) => {
+  // Short cache: this data (business listings) doesn't change second-to-
+  // second, so browsers/proxies can safely reuse an identical search
+  // result for a brief window instead of hitting the DB on every repeat
+  // request. Kept short since availability/price can change.
+  res.set('Cache-Control', 'public, max-age=30');
   let { search, category, city, rating, tier, limit, offset } = req.query;
   search = search ? search.trim() : '';
   category = category ? category.trim() : '';
@@ -140,6 +145,7 @@ router.get('/count', async (req, res) => {
 
 // GET /api/businesses/:id – full profile
 router.get('/:id', async (req, res) => {
+  res.set('Cache-Control', 'public, max-age=30');
   const { id } = req.params;
   try {
     const business = await pool.query(`
