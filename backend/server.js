@@ -9,6 +9,25 @@ console.log('Starting server...');
 console.log('NODE_ENV:', process.env.NODE_ENV);
 console.log('PORT from env:', process.env.PORT);
 
+// Global safety net: Node.js (v15+) terminates the ENTIRE process on any
+// uncaught exception or unhandled promise rejection by default. With this
+// much async code across the app (notifications, email, Cloudinary
+// uploads, etc.), a single unguarded rejection anywhere -- even in code
+// that isn't directly part of a request -- would silently kill the whole
+// server. This is almost certainly why Railway shows "Deployment
+// successful" (the server did start fine) followed by a "Deploy Crashed"
+// email sometime later (something threw, unhandled, during normal
+// operation, and Node exited).
+// These handlers don't fix whatever specific bug throws -- they log it
+// clearly so it's actually diagnosable next time, and keep the server
+// running instead of taking the whole site down for one bad async call.
+process.on('uncaughtException', (err) => {
+  console.error('❌ UNCAUGHT EXCEPTION (server stayed up):', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('❌ UNHANDLED PROMISE REJECTION (server stayed up):', reason);
+});
+
 const app = express();
 
 // ===== FIX: Trust proxy (for Railway) =====
