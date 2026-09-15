@@ -1721,8 +1721,14 @@ function initLocationPicker(initialLat, initialLng) {
   const lng = initialLng ? parseFloat(initialLng) : defaultLng;
 
   locationMap = L.map(mapContainer).setView([lat, lng], 15);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CartoDB'
+  // Switched from CartoDB's basemap tiles to OpenStreetMap's own tile
+  // servers -- Carto changed their free-tier policy to require an API key,
+  // which broke this map everywhere it's used (it was showing
+  // "API KEY REQUIRED" watermarked tiles instead of an actual map).
+  // OSM's tiles are genuinely free with no key needed.
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
   }).addTo(locationMap);
 
   if (initialLat && initialLng) {
