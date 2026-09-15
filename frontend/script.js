@@ -306,6 +306,78 @@ async function loadTopRated() {
   }
 }
 
+// ---------- Photo lightbox (click a thumbnail to view full-size, arrow through) ----------
+let lightboxImages = [];
+let lightboxIndex = 0;
+
+function ensureLightboxDom() {
+  if (document.getElementById('photoLightbox')) return;
+  const div = document.createElement('div');
+  div.innerHTML = `
+    <div id="photoLightbox" class="hidden fixed inset-0 z-[200] bg-black/90 flex items-center justify-center p-4">
+      <button onclick="closePhotoLightbox()" class="absolute top-4 right-4 text-white text-3xl leading-none" aria-label="Close">✕</button>
+      <button onclick="lightboxNav(-1)" class="absolute left-2 sm:left-6 text-white text-4xl leading-none px-2" aria-label="Previous">‹</button>
+      <img id="lightboxImg" src="" class="max-w-full max-h-full rounded-lg object-contain">
+      <button onclick="lightboxNav(1)" class="absolute right-2 sm:right-6 text-white text-4xl leading-none px-2" aria-label="Next">›</button>
+      <div id="lightboxCounter" class="absolute bottom-4 text-white text-sm"></div>
+    </div>
+  `;
+  document.body.appendChild(div.firstElementChild);
+}
+
+function renderLightbox() {
+  document.getElementById('lightboxImg').src = lightboxImages[lightboxIndex];
+  document.getElementById('lightboxCounter').textContent = `${lightboxIndex + 1} / ${lightboxImages.length}`;
+}
+
+window.openPhotoLightbox = (images, startIndex) => {
+  if (!images || images.length === 0) return;
+  ensureLightboxDom();
+  lightboxImages = images;
+  lightboxIndex = startIndex || 0;
+  renderLightbox();
+  document.getElementById('photoLightbox').classList.remove('hidden');
+};
+
+window.closePhotoLightbox = () => {
+  document.getElementById('photoLightbox')?.classList.add('hidden');
+};
+
+window.lightboxNav = (dir) => {
+  lightboxIndex = (lightboxIndex + dir + lightboxImages.length) % lightboxImages.length;
+  renderLightbox();
+};
+
+document.addEventListener('keydown', (e) => {
+  const box = document.getElementById('photoLightbox');
+  if (!box || box.classList.contains('hidden')) return;
+  if (e.key === 'Escape') closePhotoLightbox();
+  if (e.key === 'ArrowLeft') lightboxNav(-1);
+  if (e.key === 'ArrowRight') lightboxNav(1);
+});
+
+// ---------- Shared: render spec chips + amenity tags for a car/room ----------
+function specsChipsHtml(s) {
+  const specs = s.specs || {};
+  const chips = [];
+  if (specs.transmission) chips.push(`🚗 ${specs.transmission}`);
+  if (specs.seats) chips.push(`👥 ${specs.seats} seats`);
+  if (specs.fuel_type) chips.push(`⛽ ${specs.fuel_type}`);
+  if (specs.car_type) chips.push(`🚙 ${specs.car_type}`);
+  if (specs.bedrooms !== undefined) chips.push(`🛏️ ${specs.bedrooms} bed${specs.bedrooms == 1 ? '' : 's'}`);
+  if (specs.beds !== undefined) chips.push(`🛌 ${specs.beds} bed${specs.beds == 1 ? '' : 's'}`);
+  if (specs.max_guests !== undefined) chips.push(`👥 Sleeps ${specs.max_guests}`);
+  if (specs.bathrooms !== undefined) chips.push(`🚿 ${specs.bathrooms} bath${specs.bathrooms == 1 ? '' : 's'}`);
+  let html = '';
+  if (chips.length) {
+    html += `<div class="flex flex-wrap gap-1.5 mt-2">${chips.map(c => `<span class="text-xs px-2 py-0.5 rounded-full bg-[var(--background-tertiary)] text-[var(--foreground-secondary)]">${escapeHtml(c)}</span>`).join('')}</div>`;
+  }
+  if (s.amenities && s.amenities.length) {
+    html += `<div class="flex flex-wrap gap-1.5 mt-1.5">${s.amenities.map(a => `<span class="text-xs px-2 py-0.5 rounded-full border border-[var(--border)]">✓ ${escapeHtml(a)}</span>`).join('')}</div>`;
+  }
+  return html;
+}
+
 // ---------- Helper: Open Now ----------
 function isOpenNow(hours) {
   const now = new Date();
@@ -452,6 +524,13 @@ async function initSearchPage() {
   const ratingFilter = document.getElementById('ratingFilter');
   const searchBtn = document.getElementById('searchBtn');
   const grid = document.getElementById('gridContainer');
+  const carFilters = document.getElementById('carFilters');
+  const transmissionFilter = document.getElementById('transmissionFilter');
+  const minSeatsFilter = document.getElementById('minSeatsFilter');
+
+  function toggleCarFilters() {
+    if (carFilters) carFilters.classList.toggle('hidden', categorySelect?.value !== 'Car Rental');
+  }
 
   const urlParams = new URLSearchParams(window.location.search);
   const categoryParam = urlParams.get('category');
@@ -472,6 +551,7 @@ async function initSearchPage() {
       }
     }
   }
+  toggleCarFilters();
 
   async function fetchAndRender() {
     if (grid) showSkeletonCards(grid, 6);
@@ -483,6 +563,12 @@ async function initSearchPage() {
     let url = `/api/businesses?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`;
     if (city) url += `&city=${encodeURIComponent(city)}`;
     if (rating) url += `&rating=${encodeURIComponent(rating)}`;
+    if (category === 'Car Rental') {
+      const transmission = transmissionFilter?.value || '';
+      const minSeats = minSeatsFilter?.value || '';
+      if (transmission) url += `&transmission=${encodeURIComponent(transmission)}`;
+      if (minSeats) url += `&min_seats=${encodeURIComponent(minSeats)}`;
+    }
     
     try {
       const res = await fetch(url);
@@ -537,7 +623,9 @@ async function initSearchPage() {
   searchInput?.addEventListener('keyup', (e) => { if (e.key === 'Enter') fetchAndRender(); });
   cityFilter?.addEventListener('change', fetchAndRender);
   ratingFilter?.addEventListener('change', fetchAndRender);
-  categorySelect?.addEventListener('change', fetchAndRender);
+  categorySelect?.addEventListener('change', () => { toggleCarFilters(); fetchAndRender(); });
+  transmissionFilter?.addEventListener('change', fetchAndRender);
+  minSeatsFilter?.addEventListener('change', fetchAndRender);
 
   await fetchAndRender();
 }
@@ -624,15 +712,16 @@ async function initBusinessPage() {
   const airbnbCard = (s) => `
     <div class="rounded-2xl overflow-hidden bg-[var(--card-bg)] border border-[var(--border)] hover:shadow-[var(--card-shadow-hover)] transition-shadow duration-300">
       <div class="relative h-48 bg-[var(--background-tertiary)]">
-        <img src="${escapeHtml((s.image_urls && s.image_urls[0]) || 'https://placehold.co/400x300?text=' + encodeURIComponent(isCarRentalBiz ? 'Car' : 'Room'))}" class="w-full h-full object-cover" onerror="this.src='https://placehold.co/400x300?text=No+Image'">
+        <img src="${escapeHtml((s.image_urls && s.image_urls[0]) || 'https://placehold.co/400x300?text=' + encodeURIComponent(isCarRentalBiz ? 'Car' : 'Room'))}" class="w-full h-full object-cover cursor-pointer" onclick="${s.image_urls && s.image_urls.length ? `openPhotoLightbox(${JSON.stringify(s.image_urls).replace(/"/g, '&quot;')}, 0)` : ''}" onerror="this.src='https://placehold.co/400x300?text=No+Image'">
         <span class="absolute top-3 right-3 text-xs font-bold px-2.5 py-1 rounded-full shadow ${s.is_available === false ? 'bg-red-500 text-white' : 'bg-white text-green-700'}">${s.is_available === false ? 'Fully Booked' : '🟢 Available'}</span>
       </div>
       <div class="p-4">
         <h3 class="font-bold text-lg">${escapeHtml(s.name)}</h3>
-        <p class="text-sm text-[var(--foreground-secondary)] mt-1 line-clamp-2">${escapeHtml(s.description || '')}</p>
+        ${specsChipsHtml(s)}
+        <p class="text-sm text-[var(--foreground-secondary)] mt-2 line-clamp-2">${escapeHtml(s.description || '')}</p>
         ${s.image_urls && s.image_urls.length > 1 ? `
           <div class="flex gap-1.5 mt-2">
-            ${s.image_urls.slice(1, 4).map(url => `<img src="${escapeHtml(url)}" class="h-12 w-12 object-cover rounded-lg border border-[var(--border)]">`).join('')}
+            ${s.image_urls.slice(1, 4).map((url, i) => `<img src="${escapeHtml(url)}" class="h-12 w-12 object-cover rounded-lg border border-[var(--border)] cursor-pointer hover:opacity-80 transition-opacity" onclick="openPhotoLightbox(${JSON.stringify(s.image_urls).replace(/"/g, '&quot;')}, ${i + 1})">`).join('')}
           </div>
         ` : ''}
         <p class="text-base font-black text-[var(--foreground)] mt-3">N$${s.price} <span class="text-xs font-medium text-[var(--foreground-muted)]">${priceSuffix}</span></p>
@@ -642,11 +731,12 @@ async function initBusinessPage() {
         }
         <div id="bookingForm-${s.id}" class="hidden mt-4 p-4 bg-[var(--background-tertiary)] border border-[var(--border)] rounded-xl">
           <h4 class="font-bold mb-3">Book ${escapeHtml(s.name)}</h4>
-          <label class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1 block">${isCarRentalBiz || isAccommodationBiz ? 'Start Date' : 'Date & Time'}</label>
+          <label class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1 block">${isCarRentalBiz || isAccommodationBiz ? `Pick your ${isCarRentalBiz ? 'rental' : 'stay'} dates` : 'Date & Time'}</label>
           <div class="relative">
             <span class="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--foreground-muted)] pointer-events-none">📅</span>
-            <input type="text" id="bookingTime-${s.id}" class="w-full p-3 pl-9 mb-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20 cursor-pointer" placeholder="Pick date & time" readonly>
+            <input type="text" id="bookingTime-${s.id}" data-price="${s.price}" data-day-based="${isCarRentalBiz || isAccommodationBiz ? '1' : '0'}" class="w-full p-3 pl-9 mb-1 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20 cursor-pointer" placeholder="${isCarRentalBiz || isAccommodationBiz ? 'Pick a date range' : 'Pick date & time'}" readonly>
           </div>
+          ${(isCarRentalBiz || isAccommodationBiz) ? `<p id="priceBreakdown-${s.id}" class="text-sm text-[var(--foreground-secondary)] mb-3"></p>` : ''}
           <label class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1 block">Notes (optional)</label>
           <textarea id="bookingNotes-${s.id}" placeholder="Any special requests?" class="w-full p-3 mb-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20"></textarea>
           <button data-service-id="${s.id}" data-provider-id="${b.user_id}" class="btn-primary text-sm w-full confirm-booking-btn">✅ Confirm Booking</button>
@@ -791,6 +881,8 @@ async function initBusinessPage() {
   if (typeof flatpickr !== 'undefined') {
     document.querySelectorAll('[id^="bookingTime-"]').forEach(async input => {
       const serviceId = input.id.replace('bookingTime-', '');
+      const isDayBased = input.dataset.dayBased === '1';
+      const price = parseFloat(input.dataset.price) || 0;
       // Fetch this service's actual blocked dates (manual blocks + dates
       // already covered by a booking) so the calendar shows real
       // availability instead of just letting anyone pick any date.
@@ -803,14 +895,41 @@ async function initBusinessPage() {
         }
       } catch (e) { console.error('Availability fetch error:', e); }
 
-      flatpickr(input, {
-        enableTime: true,
-        dateFormat: "Y-m-d H:i",
-        minDate: "today",
-        time_24hr: true,
-        locale: { firstDayOfWeek: 1 },
-        disable: disabledDates,
-      });
+      if (isDayBased) {
+        // Cars and rooms book by a range of whole days/nights, not a single
+        // time slot -- so the client can see and pick more than one day,
+        // and see the actual total before confirming.
+        flatpickr(input, {
+          mode: 'range',
+          dateFormat: 'Y-m-d',
+          minDate: 'today',
+          locale: { firstDayOfWeek: 1 },
+          disable: disabledDates,
+          onChange: (selectedDates) => {
+            const breakdown = document.getElementById(`priceBreakdown-${serviceId}`);
+            if (!breakdown) return;
+            if (selectedDates.length === 2) {
+              const days = Math.max(1, Math.round((selectedDates[1] - selectedDates[0]) / 86400000) + 1);
+              breakdown.textContent = `${days} ${days === 1 ? 'day' : 'days'} × N$${price.toFixed(2)} = N$${(days * price).toFixed(2)}`;
+              input.dataset.numDays = days;
+            } else if (selectedDates.length === 1) {
+              breakdown.textContent = `1 day × N$${price.toFixed(2)} = N$${price.toFixed(2)}`;
+              input.dataset.numDays = 1;
+            } else {
+              breakdown.textContent = '';
+            }
+          },
+        });
+      } else {
+        flatpickr(input, {
+          enableTime: true,
+          dateFormat: "Y-m-d H:i",
+          minDate: "today",
+          time_24hr: true,
+          locale: { firstDayOfWeek: 1 },
+          disable: disabledDates,
+        });
+      }
     });
   }
 
@@ -981,16 +1100,40 @@ window.submitBooking = async (serviceId, providerId) => {
     window.location.href = 'login.html?redirect=' + encodeURIComponent(location.pathname + location.search);
     return;
   }
-  const startTime = document.getElementById(`bookingTime-${serviceId}`).value;
+  const input = document.getElementById(`bookingTime-${serviceId}`);
+  const isDayBased = input.dataset.dayBased === '1';
   const notes = document.getElementById(`bookingNotes-${serviceId}`).value;
-  if (!startTime) {
-    showToast('Please select a date and time.', 'warning');
-    return;
+
+  let startTime, days;
+  if (isDayBased) {
+    // Range-mode flatpickr's raw input.value is a display string like
+    // "2026-01-05 to 2026-01-08", not a parseable date -- read the actual
+    // selected dates from the flatpickr instance instead.
+    const fp = input._flatpickr;
+    if (!fp || fp.selectedDates.length === 0) {
+      showToast('Please select your dates.', 'warning');
+      return;
+    }
+    const startDate = new Date(fp.selectedDates[0]);
+    startDate.setHours(12, 0, 0, 0); // midday avoids timezone rollover pushing it into the previous/next calendar day
+    startTime = startDate.toISOString();
+    days = parseInt(input.dataset.numDays, 10) || 1;
+  } else {
+    startTime = input.value;
+    if (!startTime) {
+      showToast('Please select a date and time.', 'warning');
+      return;
+    }
   }
+
   // Prevent past dates (extra client-side check)
   const selectedDate = new Date(startTime);
   const now = new Date();
-  if (selectedDate < now) {
+  if (isNaN(selectedDate.getTime())) {
+    showToast('Please select a valid date.', 'warning');
+    return;
+  }
+  if (selectedDate < now && !isDayBased) {
     showToast('Cannot book a past date or time.', 'warning');
     return;
   }
@@ -1003,7 +1146,7 @@ window.submitBooking = async (serviceId, providerId) => {
     const res = await fetch('/api/bookings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-      body: JSON.stringify({ providerId, serviceId, startTime, notes })
+      body: JSON.stringify({ providerId, serviceId, startTime, notes, days })
     });
     if (res.ok) {
       showToast('Booking sent! 🎉', 'success');
@@ -1178,6 +1321,7 @@ async function initDashboard() {
           <div>
             <strong>${escapeHtml(s.name)}</strong> – N$${s.price} ${isCarRental ? '/day' : isAccommodation ? '/night' : `/ ${s.duration_minutes}min`}
             <span class="ml-2 text-xs px-2 py-0.5 rounded-full ${s.is_available === false ? 'bg-red-500/20 text-red-500' : 'bg-green-500/20 text-green-500'}">${s.is_available === false ? 'Unavailable' : 'Available'}</span>
+            ${specsChipsHtml(s)}
           </div>
           <div class="flex gap-2">
             <button onclick="toggleServiceAvailability('${s.id}', ${s.is_available === false ? 'true' : 'false'}, this)" class="btn-secondary text-xs py-1 px-2">
@@ -1311,7 +1455,59 @@ async function initDashboard() {
           <div id="servicesList" class="space-y-2 mb-4">${servicesHtml || `<div class="text-[var(--foreground-muted)] text-center py-6 bg-[var(--card-bg)] rounded-2xl border">${isCarRental ? 'No cars added yet.' : isAccommodation ? 'No rooms added yet.' : 'No services added yet.'}</div>`}</div>
           <form id="addServiceForm" class="bg-[var(--card-bg)] p-5 rounded-2xl border space-y-3">
             <input name="name" placeholder="${isCarRental ? 'Car (e.g. Toyota Corolla 2022)' : isAccommodation ? 'Room type (e.g. Deluxe Double Room)' : 'Service name'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
-            <textarea name="description" placeholder="${isCarRental ? 'Describe the car: seats, transmission, features...' : isAccommodation ? 'Describe the room: bed size, view, amenities...' : 'Description (optional)'}" rows="2" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20"></textarea>
+            <textarea name="description" placeholder="${isCarRental ? 'Any other details about the car...' : isAccommodation ? 'Any other details about the room...' : 'Description (optional)'}" rows="2" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20"></textarea>
+            ${isCarRental ? `
+              <div class="grid grid-cols-2 gap-3">
+                <select name="spec_transmission" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                  <option value="">Transmission...</option>
+                  <option value="Manual">Manual</option>
+                  <option value="Automatic">Automatic</option>
+                </select>
+                <input type="number" name="spec_seats" placeholder="Seats" min="1" max="20" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                <select name="spec_fuel_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                  <option value="">Fuel type...</option>
+                  <option value="Petrol">Petrol</option>
+                  <option value="Diesel">Diesel</option>
+                  <option value="Electric">Electric</option>
+                  <option value="Hybrid">Hybrid</option>
+                </select>
+                <select name="spec_car_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                  <option value="">Car type...</option>
+                  <option value="Sedan">Sedan</option>
+                  <option value="SUV">SUV</option>
+                  <option value="Bakkie">Bakkie</option>
+                  <option value="Hatchback">Hatchback</option>
+                </select>
+              </div>
+              <div>
+                <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
+                <div class="flex flex-wrap gap-2">
+                  ${['GPS', 'Bluetooth', 'Air Conditioning', 'Child Seat'].map(a => `
+                    <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
+                      <input type="checkbox" name="amenity" value="${a}"> ${a}
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+            ${isAccommodation ? `
+              <div class="grid grid-cols-2 gap-3">
+                <input type="number" name="spec_bedrooms" placeholder="Bedrooms" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                <input type="number" name="spec_beds" placeholder="Beds" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                <input type="number" name="spec_max_guests" placeholder="Max guests" min="1" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+                <input type="number" name="spec_bathrooms" placeholder="Bathrooms" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+              </div>
+              <div>
+                <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
+                <div class="flex flex-wrap gap-2">
+                  ${['WiFi', 'Parking', 'Pool', 'Air Conditioning', 'Kitchen', 'TV', 'Washing Machine', 'Hot Water'].map(a => `
+                    <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
+                      <input type="checkbox" name="amenity" value="${a}"> ${a}
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
             <input name="price" placeholder="${isCarRental ? 'Price per day (N$)' : isAccommodation ? 'Price per night (N$)' : 'Price (N$)'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
             ${(isCarRental || isAccommodation)
               ? `<input type="hidden" name="duration_minutes" value="1440"><p class="text-xs text-[var(--foreground-muted)]">Booked per ${isCarRental ? 'day' : 'night'} (1 day = 1440 min, handled automatically).</p>`
@@ -1670,10 +1866,34 @@ async function initDashboard() {
     document.getElementById('addServiceForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const formData = new FormData(e.target);
-      const data = Object.fromEntries(formData);
+      const data = {};
+      const specs = {};
+      const amenities = [];
+      for (const [key, value] of formData.entries()) {
+        if (key === 'amenity') {
+          amenities.push(value);
+        } else if (key.startsWith('spec_')) {
+          if (value !== '') specs[key.replace('spec_', '')] = value;
+        } else {
+          data[key] = value;
+        }
+      }
+      data.specs = specs;
+      data.amenities = amenities;
+
       const res = await apiFetch('/api/dashboard/services', { method: 'POST', body: JSON.stringify(data) });
-      if (res.ok) { showToast('Service added', 'success'); location.reload(); }
-      else showToast('Failed to add service', 'error');
+      if (res.ok) {
+        showToast(`${isCarRental ? 'Car' : isAccommodation ? 'Room' : 'Service'} added`, 'success');
+        location.reload();
+      } else {
+        let message = 'Failed to add. Please try again.';
+        try {
+          const errData = await res.json();
+          if (errData.error) message = errData.error;
+          else if (errData.errors?.[0]?.msg) message = errData.errors[0].msg;
+        } catch (e) {}
+        showToast(message, 'error');
+      }
     });
 
     document.getElementById('hoursForm')?.addEventListener('submit', async (e) => {

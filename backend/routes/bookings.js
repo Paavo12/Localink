@@ -70,7 +70,7 @@ router.post('/', authenticateToken, bookingValidation, async (req, res) => {
     return res.status(400).json({ errors: errors.array() });
   }
 
-  const { providerId, serviceId, startTime, notes } = req.body;
+  const { providerId, serviceId, startTime, notes, days } = req.body;
   const clientId = req.user.id;
   try {
     // Get service details
@@ -79,7 +79,17 @@ router.post('/', authenticateToken, bookingValidation, async (req, res) => {
     if (serviceRes.rows[0].is_available === false) {
       return res.status(409).json({ error: 'This is currently unavailable (fully booked). Please choose another option.' });
     }
-    const duration = serviceRes.rows[0].duration_minutes;
+    let duration = serviceRes.rows[0].duration_minutes;
+    // For day-based rentals (car/accommodation, duration_minutes = 1440),
+    // a client can book more than one day at once -- multiply the fixed
+    // per-day duration by however many days they selected. Ignored for
+    // regular time-slot services (duration stays fixed, as before).
+    if (duration === 1440 && days) {
+      const numDays = parseInt(days, 10);
+      if (!isNaN(numDays) && numDays >= 1 && numDays <= 90) {
+        duration = 1440 * numDays;
+      }
+    }
     const serviceName = serviceRes.rows[0].service_name;
     const endTime = new Date(new Date(startTime).getTime() + duration * 60000);
 

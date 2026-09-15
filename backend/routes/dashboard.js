@@ -115,12 +115,41 @@ router.get('/services', authenticateToken, async (req, res) => {
   res.json(result.rows);
 });
 
+// Structured specs a client can actually scan/filter on, instead of just a
+// free-text description. Different fields make sense for different
+// categories, so this validates/coerces based on the provider's own
+// category rather than trusting whatever the client sends.
+const ALLOWED_AMENITIES = ['WiFi', 'Parking', 'Pool', 'Air Conditioning', 'Kitchen', 'TV', 'Washing Machine', 'Hot Water', 'GPS', 'Bluetooth', 'Child Seat'];
+
+function sanitizeSpecsAndAmenities(category, rawSpecs, rawAmenities) {
+  const specs = {};
+  if (rawSpecs && typeof rawSpecs === 'object') {
+    if (category === 'Car Rental') {
+      if (['Manual', 'Automatic'].includes(rawSpecs.transmission)) specs.transmission = rawSpecs.transmission;
+      if (['Petrol', 'Diesel', 'Electric', 'Hybrid'].includes(rawSpecs.fuel_type)) specs.fuel_type = rawSpecs.fuel_type;
+      if (['Sedan', 'SUV', 'Bakkie', 'Hatchback'].includes(rawSpecs.car_type)) specs.car_type = rawSpecs.car_type;
+      const seats = parseInt(rawSpecs.seats, 10);
+      if (!isNaN(seats) && seats > 0 && seats <= 20) specs.seats = seats;
+    } else if (category === 'Accommodation') {
+      for (const field of ['bedrooms', 'beds', 'max_guests', 'bathrooms']) {
+        const val = parseInt(rawSpecs[field], 10);
+        if (!isNaN(val) && val >= 0 && val <= 50) specs[field] = val;
+      }
+    }
+  }
+  let amenities = [];
+  if (Array.isArray(rawAmenities)) {
+    amenities = rawAmenities.filter(a => ALLOWED_AMENITIES.includes(a));
+  }
+  return { specs, amenities };
+}
+
 router.post('/services', authenticateToken, serviceValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }
-  let { name, description, price, duration_minutes } = req.body;
+  let { name, description, price, duration_minutes, specs: rawSpecs, amenities: rawAmenities } = req.body;
   price = cleanPrice(price);
   if (price === null) {
     return res.status(400).json({ error: 'Invalid price' });
@@ -129,8 +158,9 @@ router.post('/services', authenticateToken, serviceValidation, async (req, res) 
     // Enforce the actual tier limits promised on the pricing page: Basic
     // gets 5 services, Verified 15, Premium unlimited. Also enforce the
     // description length limit (500 / 1000 / 5000 chars respectively).
-    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const profileRes = await pool.query('SELECT subscription_tier, category FROM provider_profiles WHERE user_id = $1', [req.user.id]);
     const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    const category = profileRes.rows[0]?.category;
     const limits = getTierLimits(tier);
 
     if (description && description.length > limits.maxDescriptionLength) {
@@ -147,10 +177,12 @@ router.post('/services', authenticateToken, serviceValidation, async (req, res) 
       });
     }
 
+    const { specs, amenities } = sanitizeSpecsAndAmenities(category, rawSpecs, rawAmenities);
+
     const result = await pool.query(
-      `INSERT INTO services (provider_id, name, description, price, duration_minutes) 
-       VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [req.user.id, name, description, price, duration_minutes]
+      `INSERT INTO services (provider_id, name, description, price, duration_minutes, specs, amenities) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+      [req.user.id, name, description, price, duration_minutes, specs, amenities]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -164,14 +196,15 @@ router.put('/services/:id', authenticateToken, serviceValidation, async (req, re
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }
-  let { name, description, price, duration_minutes } = req.body;
+  let { name, description, price, duration_minutes, specs: rawSpecs, amenities: rawAmenities } = req.body;
   price = cleanPrice(price);
   if (price === null) {
     return res.status(400).json({ error: 'Invalid price' });
   }
   try {
-    const profileRes = await pool.query('SELECT subscription_tier FROM provider_profiles WHERE user_id = $1', [req.user.id]);
+    const profileRes = await pool.query('SELECT subscription_tier, category FROM provider_profiles WHERE user_id = $1', [req.user.id]);
     const tier = profileRes.rows[0]?.subscription_tier || 'basic';
+    const category = profileRes.rows[0]?.category;
     const limits = getTierLimits(tier);
     if (description && description.length > limits.maxDescriptionLength) {
       return res.status(403).json({
@@ -179,10 +212,12 @@ router.put('/services/:id', authenticateToken, serviceValidation, async (req, re
       });
     }
 
+    const { specs, amenities } = sanitizeSpecsAndAmenities(category, rawSpecs, rawAmenities);
+
     await pool.query(
-      `UPDATE services SET name=$1, description=$2, price=$3, duration_minutes=$4 
-       WHERE id=$5 AND provider_id=$6`,
-      [name, description, price, duration_minutes, req.params.id, req.user.id]
+      `UPDATE services SET name=$1, description=$2, price=$3, duration_minutes=$4, specs=$5, amenities=$6 
+       WHERE id=$7 AND provider_id=$8`,
+      [name, description, price, duration_minutes, specs, amenities, req.params.id, req.user.id]
     );
     res.json({ message: 'Updated' });
   } catch (err) {

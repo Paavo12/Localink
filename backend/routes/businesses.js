@@ -76,6 +76,34 @@ router.get('/', async (req, res) => {
     params.push(tier);
   }
 
+  // Car rental / accommodation spec filters -- matches if the provider has
+  // at least one active service satisfying the filter (e.g. "has an
+  // automatic car with 5+ seats", "has a room with 2+ bedrooms and WiFi").
+  const { transmission, min_seats, min_bedrooms, min_guests, amenities: amenitiesFilter } = req.query;
+  if (transmission && ['Manual', 'Automatic'].includes(transmission)) {
+    conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND s.specs->>'transmission' = $${params.length+1})`);
+    params.push(transmission);
+  }
+  if (min_seats && !isNaN(parseInt(min_seats))) {
+    conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND (s.specs->>'seats')::int >= $${params.length+1})`);
+    params.push(parseInt(min_seats));
+  }
+  if (min_bedrooms && !isNaN(parseInt(min_bedrooms))) {
+    conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND (s.specs->>'bedrooms')::int >= $${params.length+1})`);
+    params.push(parseInt(min_bedrooms));
+  }
+  if (min_guests && !isNaN(parseInt(min_guests))) {
+    conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND (s.specs->>'max_guests')::int >= $${params.length+1})`);
+    params.push(parseInt(min_guests));
+  }
+  if (amenitiesFilter) {
+    const wanted = amenitiesFilter.split(',').map(a => a.trim()).filter(Boolean);
+    if (wanted.length > 0) {
+      conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND s.amenities @> $${params.length+1}::text[])`);
+      params.push(wanted);
+    }
+  }
+
   if (conditions.length > 0) {
     query += ' AND ' + conditions.join(' AND ');
   }

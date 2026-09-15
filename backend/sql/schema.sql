@@ -41,6 +41,8 @@ CREATE TABLE services (
   price DECIMAL(10,2),
   duration_minutes INT,
   image_urls TEXT[],
+  specs JSONB DEFAULT '{}'::jsonb,
+  amenities TEXT[] DEFAULT '{}',
   is_active BOOLEAN DEFAULT true,
   is_available BOOLEAN DEFAULT true,
   created_at TIMESTAMP DEFAULT NOW()

@@ -127,6 +127,14 @@ async function initializeTables() {
     await client.query(`ALTER TABLE services ADD COLUMN IF NOT EXISTS description TEXT`);
     console.log('✅ services.image_urls / is_active / description columns ensured');
 
+    // Structured specs (transmission/seats/fuel type for cars, bedrooms/
+    // beds/guests for accommodation) and amenities (WiFi, Parking, Pool,
+    // etc.) -- previously cars and rooms only had a free-text description,
+    // with no structured fields a client could filter or scan quickly.
+    await client.query(`ALTER TABLE services ADD COLUMN IF NOT EXISTS specs JSONB DEFAULT '{}'::jsonb`);
+    await client.query(`ALTER TABLE services ADD COLUMN IF NOT EXISTS amenities TEXT[] DEFAULT '{}'`);
+    console.log('✅ services.specs / amenities columns ensured');
+
     // Same class of bug, swept across every other table with nullable/
     // defaulted columns that may have been added to schema.sql after the
     // live database was first created. All of these are safe no-ops if the

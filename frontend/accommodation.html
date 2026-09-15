@@ -106,13 +106,43 @@
   <main class="pt-32 pb-20 max-w-7xl mx-auto px-4">
     <h1 class="text-5xl font-black mb-4">Accommodation in Namibia</h1>
     <p class="text-[var(--foreground-muted)] mb-8">Find lodges, guesthouses, B&Bs, and hotels – verified and reviewed.</p>
-    <div class="flex flex-wrap gap-4 mb-8">
+    <div class="flex flex-wrap gap-4 mb-4">
       <input type="text" id="accommodationSearch" placeholder="Search by location or name..." class="flex-1 p-3 rounded-xl border bg-[var(--card-bg)] text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
       <select id="accommodationType" class="p-3 rounded-xl border bg-[var(--card-bg)] text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
         <option value="">All types</option>
         <option>Lodge</option><option>Guesthouse</option><option>B&B</option><option>Hotel</option><option>Camping</option>
       </select>
       <button id="searchAccommodationBtn" class="btn-primary">Search</button>
+    </div>
+    <div class="flex flex-wrap gap-3 mb-8">
+      <select id="filterBedrooms" class="p-2.5 text-sm rounded-xl border bg-[var(--card-bg)] text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
+        <option value="">Any bedrooms</option>
+        <option value="1">1+ bedroom</option>
+        <option value="2">2+ bedrooms</option>
+        <option value="3">3+ bedrooms</option>
+        <option value="4">4+ bedrooms</option>
+      </select>
+      <select id="filterGuests" class="p-2.5 text-sm rounded-xl border bg-[var(--card-bg)] text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
+        <option value="">Any guests</option>
+        <option value="1">1+ guest</option>
+        <option value="2">2+ guests</option>
+        <option value="4">4+ guests</option>
+        <option value="6">6+ guests</option>
+      </select>
+      <div id="filterAmenities" class="flex flex-wrap gap-2">
+        <label class="flex items-center gap-1.5 text-sm px-3 py-2 border rounded-xl bg-[var(--card-bg)] border-[var(--border)] cursor-pointer">
+          <input type="checkbox" value="WiFi" class="amenity-filter-cb"> WiFi
+        </label>
+        <label class="flex items-center gap-1.5 text-sm px-3 py-2 border rounded-xl bg-[var(--card-bg)] border-[var(--border)] cursor-pointer">
+          <input type="checkbox" value="Parking" class="amenity-filter-cb"> Parking
+        </label>
+        <label class="flex items-center gap-1.5 text-sm px-3 py-2 border rounded-xl bg-[var(--card-bg)] border-[var(--border)] cursor-pointer">
+          <input type="checkbox" value="Pool" class="amenity-filter-cb"> Pool
+        </label>
+        <label class="flex items-center gap-1.5 text-sm px-3 py-2 border rounded-xl bg-[var(--card-bg)] border-[var(--border)] cursor-pointer">
+          <input type="checkbox" value="Air Conditioning" class="amenity-filter-cb"> A/C
+        </label>
+      </div>
     </div>
     <div id="accommodationGrid" class="grid grid-cols-1 md:grid-cols-3 gap-6">
       <div class="col-span-3 text-center text-[var(--foreground-muted)]">Loading accommodation...</div>
@@ -288,9 +318,22 @@
     async function loadAccommodation() {
       const search = document.getElementById('accommodationSearch')?.value || '';
       const type = document.getElementById('accommodationType')?.value || '';
+      const minBedrooms = document.getElementById('filterBedrooms')?.value || '';
+      const minGuests = document.getElementById('filterGuests')?.value || '';
+      const selectedAmenities = Array.from(document.querySelectorAll('.amenity-filter-cb:checked')).map(cb => cb.value);
+
       let url = '/api/businesses?category=Accommodation';
-      if (search) url += `&search=${encodeURIComponent(search)}`;
-      if (type) url += `&category=${encodeURIComponent(type)}`;
+      // Combine the free-text search with the property "type" (Lodge,
+      // Guesthouse, etc.) as search terms -- previously "type" overwrote
+      // the category param entirely with a value like "Lodge", which
+      // never matches any real provider category and silently returned
+      // zero results every time a type was selected.
+      const combinedSearch = [search, type].filter(Boolean).join(' ');
+      if (combinedSearch) url += `&search=${encodeURIComponent(combinedSearch)}`;
+      if (minBedrooms) url += `&min_bedrooms=${minBedrooms}`;
+      if (minGuests) url += `&min_guests=${minGuests}`;
+      if (selectedAmenities.length) url += `&amenities=${encodeURIComponent(selectedAmenities.join(','))}`;
+
       const res = await fetch(url);
       const businesses = await res.json();
       const grid = document.getElementById('accommodationGrid');
@@ -326,6 +369,9 @@
     document.getElementById('searchAccommodationBtn')?.addEventListener('click', loadAccommodation);
     document.getElementById('accommodationSearch')?.addEventListener('keyup', loadAccommodation);
     document.getElementById('accommodationType')?.addEventListener('change', loadAccommodation);
+    document.getElementById('filterBedrooms')?.addEventListener('change', loadAccommodation);
+    document.getElementById('filterGuests')?.addEventListener('change', loadAccommodation);
+    document.querySelectorAll('.amenity-filter-cb').forEach(cb => cb.addEventListener('change', loadAccommodation));
     loadAccommodation();
   </script>
 </body>
