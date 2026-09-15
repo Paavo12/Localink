@@ -863,6 +863,9 @@ async function initBusinessPage() {
           <input type="email" id="quoteEmail" placeholder="Your Email" required class="w-full p-3 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
         </div>
         <input type="tel" id="quotePhone" placeholder="Phone (optional)" class="w-full p-3 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
+        <select id="quoteServiceType" required class="w-full p-3 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
+          <option value="">Select a service...</option>
+        </select>
         <textarea id="quoteMessage" rows="4" placeholder="Describe what you need..." required class="w-full p-3 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20"></textarea>
         <button type="submit" class="btn-primary w-full">Send Quote Request</button>
       </form>
@@ -1072,16 +1075,6 @@ if (quoteServiceType && b.services && b.services.length > 0) {
     } else {
       showToast('Failed to submit review.', 'error');
     }
-  });
-}
-// Populate service type dropdown
-const quoteServiceType = document.getElementById('quoteServiceType');
-if (quoteServiceType && b.services) {
-  b.services.forEach(service => {
-    const option = document.createElement('option');
-    option.value = service.name;
-    option.textContent = service.name;
-    quoteServiceType.appendChild(option);
   });
 }
 
