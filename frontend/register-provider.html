@@ -155,7 +155,19 @@
     <option value="Events">Events</option>
     <option value="Home Repairs">Home Repairs</option>
     <option value="Photographer">Photographer</option>
+    <option value="Financial Services">Financial Services</option>
   </select>
+  <div id="financialSpecWrap" class="hidden mt-3">
+    <label class="text-xs font-black">Specialization</label>
+    <select id="financialSpecialization" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
+      <option value="">Select specialization...</option>
+      <option value="Cash Loans">Cash Loans</option>
+      <option value="Microlenders">Microlenders</option>
+      <option value="Insurance">Insurance</option>
+      <option value="Accounting">Accounting</option>
+      <option value="Financial Advice">Financial Advice</option>
+    </select>
+  </div>
 </div>            <div><label class="text-xs font-black">Description</label><textarea id="description" rows="3" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></textarea></div>
           </div>
           <div class="flex justify-between mt-4">
@@ -321,6 +333,13 @@
     }
     generateHours();
 
+    // Show the specialization dropdown only when Financial Services is
+    // selected -- it's meaningless for any other category.
+    document.getElementById('category')?.addEventListener('change', function() {
+      const wrap = document.getElementById('financialSpecWrap');
+      if (wrap) wrap.classList.toggle('hidden', this.value !== 'Financial Services');
+    });
+
     // Form submission – single API call
     document.getElementById('registerProviderForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -331,6 +350,7 @@
       const password = document.getElementById('password').value;
       const business_name = document.getElementById('businessName').value;
       const category = document.getElementById('category').value;
+      const financial_specialization = document.getElementById('financialSpecialization')?.value || '';
       const description = document.getElementById('description').value;
       const address = document.getElementById('address').value;
       const whatsapp_number = document.getElementById('whatsapp').value;
@@ -366,7 +386,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             full_name, email, phone, password,
-            business_name, category, description, address, whatsapp_number,
+            business_name, category, financial_specialization, description, address, whatsapp_number,
             services, hours
           })
         });

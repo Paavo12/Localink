@@ -94,13 +94,17 @@ router.put('/profile', authenticateToken, profileValidation, async (req, res) =>
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }
-  const { business_name, description, category, address, lat, lng, whatsapp_number } = req.body;
+  const { business_name, description, category, address, lat, lng, whatsapp_number, financial_specialization } = req.body;
+  const FINANCIAL_SPECIALIZATIONS = ['Cash Loans', 'Microlenders', 'Insurance', 'Accounting', 'Financial Advice'];
+  const finSpec = (category === 'Financial Services' && FINANCIAL_SPECIALIZATIONS.includes(financial_specialization))
+    ? financial_specialization
+    : null;
   try {
     await pool.query(
       `UPDATE provider_profiles 
-       SET business_name=$1, description=$2, category=$3, address=$4, lat=$5, lng=$6, whatsapp_number=$7
-       WHERE user_id=$8`,
-      [business_name, description, category, address, lat || null, lng || null, whatsapp_number, req.user.id]
+       SET business_name=$1, description=$2, category=$3, address=$4, lat=$5, lng=$6, whatsapp_number=$7, financial_specialization=$8
+       WHERE user_id=$9`,
+      [business_name, description, category, address, lat || null, lng || null, whatsapp_number, finSpec, req.user.id]
     );
     res.json({ message: 'Profile updated' });
   } catch (err) {

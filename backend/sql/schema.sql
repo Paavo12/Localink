@@ -21,6 +21,7 @@ CREATE TABLE provider_profiles (
   category VARCHAR(100),
   logo_url TEXT,
   owner_photo_url TEXT,
+  financial_specialization VARCHAR(50),
   cover_image_url TEXT,
   address TEXT,
   lat DOUBLE PRECISION,

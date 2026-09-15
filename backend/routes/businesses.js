@@ -22,7 +22,7 @@ router.get('/', async (req, res) => {
   let query = `
     SELECT p.user_id as id, p.business_name as name, p.description, p.category, 
            p.address, p.lat, p.lng, p.logo_url, p.cover_image_url, p.whatsapp_number,
-           p.is_verified, p.subscription_tier, p.boosted_until,
+           p.is_verified, p.subscription_tier, p.boosted_until, p.financial_specialization,
            COALESCE((SELECT AVG(rating) FROM reviews WHERE provider_id = p.user_id), 0) as avg_rating,
            COALESCE((SELECT MIN(price) FROM services WHERE provider_id = p.user_id), 0) as min_price,
            (SELECT json_agg(json_build_object(
@@ -79,7 +79,12 @@ router.get('/', async (req, res) => {
   // Car rental / accommodation spec filters -- matches if the provider has
   // at least one active service satisfying the filter (e.g. "has an
   // automatic car with 5+ seats", "has a room with 2+ bedrooms and WiFi").
-  const { transmission, min_seats, min_bedrooms, min_guests, amenities: amenitiesFilter } = req.query;
+  const { transmission, min_seats, min_bedrooms, min_guests, amenities: amenitiesFilter, financial_specialization } = req.query;
+  const FINANCIAL_SPECIALIZATIONS = ['Cash Loans', 'Microlenders', 'Insurance', 'Accounting', 'Financial Advice'];
+  if (financial_specialization && FINANCIAL_SPECIALIZATIONS.includes(financial_specialization)) {
+    conditions.push(`p.financial_specialization = $${params.length+1}`);
+    params.push(financial_specialization);
+  }
   if (transmission && ['Manual', 'Automatic'].includes(transmission)) {
     conditions.push(`EXISTS (SELECT 1 FROM services s WHERE s.provider_id = p.user_id AND s.is_active = true AND s.specs->>'transmission' = $${params.length+1})`);
     params.push(transmission);

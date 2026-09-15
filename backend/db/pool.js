@@ -148,6 +148,7 @@ async function initializeTables() {
     await client.query(`ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS subscription_end DATE`);
     await client.query(`ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS boosted_until TIMESTAMP`);
     await client.query(`ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS owner_photo_url TEXT`);
+    await client.query(`ALTER TABLE provider_profiles ADD COLUMN IF NOT EXISTS financial_specialization VARCHAR(50)`);
 
     await client.query(`ALTER TABLE business_hours ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW()`);
 

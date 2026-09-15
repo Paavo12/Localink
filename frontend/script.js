@@ -535,9 +535,14 @@ async function initSearchPage() {
   const carFilters = document.getElementById('carFilters');
   const transmissionFilter = document.getElementById('transmissionFilter');
   const minSeatsFilter = document.getElementById('minSeatsFilter');
+  const financialFilters = document.getElementById('financialFilters');
+  const finSpecFilter = document.getElementById('finSpecFilter');
 
   function toggleCarFilters() {
     if (carFilters) carFilters.classList.toggle('hidden', categorySelect?.value !== 'Car Rental');
+  }
+  function toggleFinancialFilters() {
+    if (financialFilters) financialFilters.classList.toggle('hidden', categorySelect?.value !== 'Financial Services');
   }
 
   const urlParams = new URLSearchParams(window.location.search);
@@ -560,6 +565,7 @@ async function initSearchPage() {
     }
   }
   toggleCarFilters();
+  toggleFinancialFilters();
 
   async function fetchAndRender() {
     if (grid) showSkeletonCards(grid, 6);
@@ -576,6 +582,10 @@ async function initSearchPage() {
       const minSeats = minSeatsFilter?.value || '';
       if (transmission) url += `&transmission=${encodeURIComponent(transmission)}`;
       if (minSeats) url += `&min_seats=${encodeURIComponent(minSeats)}`;
+    }
+    if (category === 'Financial Services') {
+      const finSpec = finSpecFilter?.value || '';
+      if (finSpec) url += `&financial_specialization=${encodeURIComponent(finSpec)}`;
     }
     
     try {
@@ -603,6 +613,7 @@ async function initSearchPage() {
               ) : ''}
             </div>
             <p class="text-[var(--foreground-muted)] text-sm mt-2">${escapeHtml(b.description?.substring(0, 100))}</p>
+            ${b.financial_specialization ? `<span class="inline-block mt-2 text-xs font-bold px-2 py-1 rounded-full bg-[var(--background-tertiary)] text-[var(--foreground-secondary)]">💼 ${escapeHtml(b.financial_specialization)}</span>` : ''}
             <div class="mt-4 flex justify-between items-center">
               <span>
                 ${b.subscription_tier === 'premium' ? '<span class="badge-premium">⭐ Featured</span>' : ''}
@@ -631,9 +642,10 @@ async function initSearchPage() {
   searchInput?.addEventListener('keyup', (e) => { if (e.key === 'Enter') fetchAndRender(); });
   cityFilter?.addEventListener('change', fetchAndRender);
   ratingFilter?.addEventListener('change', fetchAndRender);
-  categorySelect?.addEventListener('change', () => { toggleCarFilters(); fetchAndRender(); });
+  categorySelect?.addEventListener('change', () => { toggleCarFilters(); toggleFinancialFilters(); fetchAndRender(); });
   transmissionFilter?.addEventListener('change', fetchAndRender);
   minSeatsFilter?.addEventListener('change', fetchAndRender);
+  finSpecFilter?.addEventListener('change', fetchAndRender);
 
   await fetchAndRender();
 }
@@ -666,6 +678,7 @@ async function initBusinessPage() {
     <div class="flex gap-4 mb-6 flex-wrap items-center">
       ${b.is_verified ? '<span class="badge-verified">✓ Verified</span>' : ''}
       ${b.subscription_tier === 'premium' ? '<span class="badge-premium">⭐ Featured</span>' : ''}
+      ${b.financial_specialization ? `<span class="px-3 py-1 rounded-full text-xs bg-[var(--background-tertiary)] text-[var(--foreground-secondary)]">💼 ${escapeHtml(b.financial_specialization)}</span>` : ''}
       <span class="px-3 py-1 rounded-full text-xs ${open ? 'bg-green-500/20 text-green-500' : 'bg-red-500/20 text-red-500'}">${open ? 'Open Now' : 'Closed Now'}</span>
       <button id="messageProviderBtn" data-provider-id="${b.user_id}" class="btn-secondary text-sm ml-auto">💬 Message</button>
     </div>
@@ -1535,8 +1548,19 @@ async function initDashboard() {
             <textarea name="description" placeholder="Description" rows="3" class="w-full p-2 border rounded-lg">${escapeHtml(profile.description || '')}</textarea>
             <select name="category" class="w-full p-2 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] text-[var(--foreground)]">
               <option value="">Select Category</option>
-              ${['Hair Salon','Barbershop','Car Rental','Plumbing','Cleaning Services','Electrician','Catering','Accommodation','Home Repairs','Photographer','Events','Other'].map(cat => `<option value="${cat}" ${profile.category === cat ? 'selected' : ''}>${cat}</option>`).join('')}
+              ${[
+                ['Salons', 'Salons & Beauty'], ['Cleaning', 'Cleaning Services'], ['Car Rental', 'Car Rentals'],
+                ['Accommodation', 'Accommodation'], ['Plumbing', 'Plumbing'], ['Electrical', 'Electrical'],
+                ['Catering', 'Catering'], ['Events', 'Events'], ['Home Repairs', 'Home Repairs'],
+                ['Photographer', 'Photographer'], ['Financial Services', 'Financial Services']
+              ].map(([value, label]) => `<option value="${value}" ${profile.category === value ? 'selected' : ''}>${label}</option>`).join('')}
             </select>
+            <div id="financialSpecWrapDash" class="${profile.category === 'Financial Services' ? '' : 'hidden'}">
+              <select name="financial_specialization" class="w-full p-2 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] text-[var(--foreground)]">
+                <option value="">Select specialization...</option>
+                ${['Cash Loans', 'Microlenders', 'Insurance', 'Accounting', 'Financial Advice'].map(s => `<option value="${s}" ${profile.financial_specialization === s ? 'selected' : ''}>${s}</option>`).join('')}
+              </select>
+            </div>
             <input name="address" id="businessAddress" value="${escapeHtml(profile.address || '')}" placeholder="Address" class="w-full p-2 border rounded-lg">
             <input type="hidden" id="businessLat" name="lat" value="${profile.lat || ''}">
             <input type="hidden" id="businessLng" name="lng" value="${profile.lng || ''}">
@@ -1878,6 +1902,10 @@ async function initDashboard() {
       await apiFetch('/api/dashboard/profile', { method: 'PUT', body: JSON.stringify(data) });
       showToast('Profile updated', 'success');
       location.reload();
+    });
+
+    document.querySelector('#profileForm select[name="category"]')?.addEventListener('change', function() {
+      document.getElementById('financialSpecWrapDash')?.classList.toggle('hidden', this.value !== 'Financial Services');
     });
 
     document.getElementById('addServiceForm')?.addEventListener('submit', async (e) => {

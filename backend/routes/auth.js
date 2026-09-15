@@ -46,6 +46,7 @@ router.post('/register-provider', [
   body('full_name').notEmpty().trim(),
   body('business_name').notEmpty().trim(),
   body('category').optional().trim(),
+  body('financial_specialization').optional().trim(),
   body('description').optional().trim(),
   body('address').optional().trim(),
   body('whatsapp_number').optional().trim(),
@@ -57,10 +58,17 @@ router.post('/register-provider', [
 
   const {
     email, password, full_name, phone,
-    business_name, category, description, address, whatsapp_number,
+    business_name, category, financial_specialization, description, address, whatsapp_number,
     services = [],
     hours = []
   } = req.body;
+
+  // Only accept a recognized specialization, and only when the category
+  // actually is Financial Services -- otherwise silently drop it.
+  const FINANCIAL_SPECIALIZATIONS = ['Cash Loans', 'Microlenders', 'Insurance', 'Accounting', 'Financial Advice'];
+  const finSpec = (category === 'Financial Services' && FINANCIAL_SPECIALIZATIONS.includes(financial_specialization))
+    ? financial_specialization
+    : null;
 
   const password_hash = await bcrypt.hash(password, 10);
 
@@ -93,9 +101,9 @@ if (req.files && req.files.length > 0) {
 
     // 2. Insert provider profile
     await client.query(
-      `INSERT INTO provider_profiles (user_id, business_name, category, description, address, whatsapp_number, is_verified, subscription_tier)
-       VALUES ($1, $2, $3, $4, $5, $6, false, 'basic')`,
-      [user.id, business_name, category || null, description || null, address || null, whatsapp_number || null]
+      `INSERT INTO provider_profiles (user_id, business_name, category, financial_specialization, description, address, whatsapp_number, is_verified, subscription_tier)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, false, 'basic')`,
+      [user.id, business_name, category || null, finSpec, description || null, address || null, whatsapp_number || null]
     );
 
     // 3. Insert services (if any)
