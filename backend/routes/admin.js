@@ -199,12 +199,16 @@ router.get('/stats', async (req, res) => {
     const totalProviders = await pool.query('SELECT COUNT(*) FROM provider_profiles');
     const totalBookings = await pool.query('SELECT COUNT(*) FROM appointments');
     const totalUsers = await pool.query('SELECT COUNT(*) FROM users WHERE role = $1', ['client']);
+    // Real money actually collected this calendar month, from approved
+    // subscription payments -- previously this guessed at revenue by
+    // counting every provider currently marked verified/premium and
+    // assuming they're each paying full price today, regardless of
+    // whether they ever actually paid, or their subscription lapsed
+    // without their tier being manually corrected.
     const monthlyRevenue = await pool.query(`
-      SELECT SUM(CASE 
-        WHEN subscription_tier = 'verified' THEN 149 
-        WHEN subscription_tier = 'premium' THEN 399 
-        ELSE 0 END) as revenue 
-      FROM provider_profiles
+      SELECT COALESCE(SUM(amount), 0) as revenue 
+      FROM subscription_payments 
+      WHERE DATE_TRUNC('month', created_at) = DATE_TRUNC('month', NOW())
     `);
     res.json({
       totalProviders: parseInt(totalProviders.rows[0].count),
@@ -302,14 +306,17 @@ router.get('/bookings', async (req, res) => {
 // ========== ADVANCED ANALYTICS ==========
 router.get('/advanced-analytics', async (req, res) => {
   try {
+    // Real payment history over time, grouped by when the payment
+    // actually happened -- previously this grouped by created_at on
+    // provider_profiles (when the provider REGISTERED, not when they
+    // paid) and guessed revenue from their current tier flag, the same
+    // way the top-level Monthly Revenue stat did.
     const revenueOverTime = await pool.query(`
       SELECT 
         DATE_TRUNC('month', created_at) AS month,
-        SUM(CASE WHEN subscription_tier = 'verified' THEN 149 ELSE 0 END +
-            CASE WHEN subscription_tier = 'premium' THEN 399 ELSE 0 END) AS revenue
-      FROM provider_profiles
-      WHERE subscription_tier IN ('verified', 'premium')
-        AND created_at >= NOW() - INTERVAL '6 months'
+        SUM(amount) AS revenue
+      FROM subscription_payments
+      WHERE created_at >= NOW() - INTERVAL '6 months'
       GROUP BY month
       ORDER BY month
     `);
