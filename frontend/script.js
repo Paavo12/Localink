@@ -513,6 +513,14 @@ async function uploadCover(file) {
   else showToast('Upload failed', 'error');
 }
 
+async function uploadOwnerPhoto(file) {
+  const formData = new FormData();
+  formData.append('image', file);
+  const res = await fetch('/api/upload/owner-photo', { method: 'POST', headers: { 'Authorization': `Bearer ${authToken}` }, body: formData });
+  if (res.ok) showToast('Photo uploaded!', 'success');
+  else showToast('Upload failed', 'error');
+}
+
 // Note: uploadServiceImage is defined once, later in this file as
 // window.uploadServiceImage, and supports multiple files at once.
 
@@ -662,6 +670,15 @@ async function initBusinessPage() {
       <button id="messageProviderBtn" data-provider-id="${b.user_id}" class="btn-secondary text-sm ml-auto">💬 Message</button>
     </div>
     <p class="text-[var(--foreground-secondary)] mb-6">${escapeHtml(b.description)}</p>
+    ${b.owner_photo_url ? `
+      <div class="flex items-center gap-3 mb-6 p-3 bg-[var(--card-bg)] border border-[var(--border)] rounded-2xl w-fit">
+        <img src="${escapeHtml(b.owner_photo_url)}" class="w-14 h-14 rounded-full object-cover border-2 border-[var(--orange)]">
+        <div>
+          <p class="text-xs text-[var(--foreground-muted)]">Run by</p>
+          <p class="font-bold">${escapeHtml(b.owner_name || 'The owner')}</p>
+        </div>
+      </div>
+    ` : ''}
   `;
 
   if (b.lat && b.lng) {
@@ -1543,6 +1560,13 @@ async function initDashboard() {
               <input type="file" id="coverUpload" accept="image/*" class="w-full">
               <button type="button" id="uploadCoverBtn" class="btn-secondary mt-2">Upload Cover</button>
             </div>
+            <div class="border-t pt-3">
+              <label class="font-bold">Your Photo</label>
+              <p class="text-xs text-[var(--foreground-muted)] mb-2">A photo of you (or the owner) so clients can see who's actually running the business. Shown on your public profile.</p>
+              ${profile.owner_photo_url ? `<img src="${escapeHtml(profile.owner_photo_url)}" class="h-24 w-24 object-cover rounded-full mb-2 border-2 border-[var(--orange)]">` : ''}
+              <input type="file" id="ownerPhotoUpload" accept="image/*" class="w-full">
+              <button type="button" id="uploadOwnerPhotoBtn" class="btn-secondary mt-2">Upload Your Photo</button>
+            </div>
             <button type="submit" class="btn-primary w-full">Update Profile</button>
           </form>
 
@@ -1914,6 +1938,12 @@ async function initDashboard() {
     document.getElementById('uploadCoverBtn')?.addEventListener('click', async () => {
       const input = document.getElementById('coverUpload');
       if (input.files.length) await uploadCover(input.files[0]);
+      location.reload();
+    });
+
+    document.getElementById('uploadOwnerPhotoBtn')?.addEventListener('click', async () => {
+      const input = document.getElementById('ownerPhotoUpload');
+      if (input.files.length) await uploadOwnerPhoto(input.files[0]);
       location.reload();
     });
 

@@ -20,6 +20,25 @@ router.post('/logo', authenticateToken, upload.single('image'), async (req, res)
   }
 });
 
+// Upload owner/provider photo -- a real headshot of the person running the
+// business, distinct from the business logo, so clients can see who
+// they're actually dealing with.
+router.post('/owner-photo', authenticateToken, upload.single('image'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+  try {
+    const result = await uploadBuffer(req.file.buffer, {
+      folder: 'localink/owner-photos',
+      transformation: [{ width: 400, height: 400, crop: 'fill', gravity: 'face', quality: 'auto', fetch_format: 'auto' }],
+    });
+    const url = result.secure_url;
+    await pool.query('UPDATE provider_profiles SET owner_photo_url = $1 WHERE user_id = $2', [url, req.user.id]);
+    res.json({ url });
+  } catch (err) {
+    console.error('Cloudinary upload error:', err);
+    res.status(500).json({ error: 'Upload failed' });
+  }
+});
+
 // Upload cover image
 router.post('/cover', authenticateToken, upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
