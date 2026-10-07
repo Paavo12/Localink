@@ -16,6 +16,31 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+// ---------- Scroll reveal ----------
+// One consistent system for every page: a [data-reveal] section fades/slides
+// in once, the first time it scrolls into view. Deliberately applied at the
+// section level (markup), not per-card -- a dozen cards each fading in on
+// their own is the generic, scattered version of this effect.
+document.addEventListener('DOMContentLoaded', () => {
+  const targets = document.querySelectorAll('[data-reveal]');
+  if (!targets.length) return;
+  if (!('IntersectionObserver' in window)) {
+    // No IntersectionObserver support -- just show everything immediately
+    // rather than leaving the page stuck invisible.
+    targets.forEach(el => el.classList.add('is-visible'));
+    return;
+  }
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
+  targets.forEach(el => observer.observe(el));
+});
+
 function safeUrl(url, fallback = '#') {
   if (typeof url !== 'string') return fallback;
   const trimmed = url.trim();

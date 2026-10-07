@@ -12,7 +12,6 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" href="/favicon.ico">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=General+Sans:ital,wght@0,200..700;1,200..700&display=swap" />
   <script src="script.js?v=2.0.0" defer></script>
   <style>
     /* Mobile tweaks for search bar and quick actions */
@@ -132,74 +131,76 @@
   <main class="min-h-screen">
 
     <!-- HERO SECTION -->
-    <section class="relative py-12 md:py-20 pt-28 pb-8 bg-gradient-to-br from-[var(--navy)]/5 via-transparent to-[var(--orange)]/5 dark:from-[var(--navy)]/20 dark:to-[var(--orange)]/10">
-      <div class="mx-auto w-full px-4 sm:px-6 lg:px-8 max-w-7xl">
-        <div class="max-w-3xl mx-auto text-center mb-6 md:mb-8">
-          <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[var(--card-bg)] border border-[var(--border)] text-[10px] font-black uppercase tracking-widest text-[var(--foreground-muted)] mb-4 mx-auto shadow-sm">
-            <div class="w-2 bg-[var(--orange)] h-2 rounded-full animate-pulse"></div>
-            Namibia's Local Services Marketplace
-          </div>
-          <h1 class="font-display text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-[var(--foreground)] leading-[1.1] tracking-tight">
-            Find trusted local services <br class="hidden sm:block" />
-            in <span class="text-[var(--orange)]">Windhoek &amp; beyond</span>
+    <section class="relative pt-28 pb-16 md:pb-24 bg-[var(--navy)] overflow-hidden">
+      <!-- Quiet texture, not a gradient wash: a few large, soft circles anchored
+           to the brand green/gold, well below the text in contrast. -->
+      <div class="absolute inset-0 pointer-events-none opacity-[0.07]">
+        <div class="absolute -top-24 -right-24 w-[28rem] h-[28rem] rounded-full bg-[var(--orange)]"></div>
+        <div class="absolute bottom-0 left-[-10%] w-80 h-80 rounded-full bg-[var(--gold)]"></div>
+      </div>
+      <div class="relative mx-auto w-full px-4 sm:px-6 lg:px-8 max-w-7xl">
+        <div class="hero-stagger max-w-3xl mx-auto text-center">
+          <h1 class="font-display text-3xl sm:text-4xl md:text-5xl lg:text-[3.4rem] font-bold text-white leading-[1.08] tracking-tight">
+            Find trusted local services in Windhoek &amp; beyond
           </h1>
-          <p class="mt-3 text-sm sm:text-base md:text-lg text-[var(--foreground-secondary)] max-w-2xl mx-auto px-2">
-            Book salons, hire plumbers, rent cars, and discover 12+ service categories
-            — all from verified Namibian providers.
+          <p class="mt-4 text-sm sm:text-base md:text-lg text-white/70 max-w-2xl mx-auto">
+            Book salons, hire plumbers, rent cars, and discover 12+ service categories — all from verified Namibian providers.
           </p>
-        </div>
-        <!-- Banners -->
-        <div id="bannersContainer" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
 
-        <!-- SEARCH FORM -->
-        <form id="heroSearchForm" class="mx-auto max-w-3xl relative px-2 sm:px-0" onsubmit="return false;">
-          <div class="flex flex-col sm:flex-row gap-2 sm:gap-3">
-            <div class="relative flex-1 w-full">
-              <span class="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--foreground-muted)]">
+          <!-- SEARCH FORM: an elevated light card, the one object on the page
+               that visibly stands apart from everything around it. -->
+          <form id="heroSearchForm" class="mt-8 mx-auto max-w-3xl bg-[var(--card-bg)] rounded-2xl p-2.5 shadow-[0_20px_50px_-12px_rgba(0,0,0,0.35)]" onsubmit="return false;">
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="relative flex-1 w-full">
+                <span class="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--foreground-muted)]">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M21.71,20.29,18,16.61A9,9,0,1,0,16.61,18l3.68,3.68a1,1,0,0,0,1.42,0A1,1,0,0,0,21.71,20.29ZM11,18a7,7,0,1,1,7-7A7,7,0,0,1,11,18Z" />
+                  </svg>
+                </span>
+                <input
+                  type="text"
+                  id="heroSearchInput"
+                  placeholder="Search for services... e.g. hair salon, plumber, car rent"
+                  class="w-full rounded-xl border-0 bg-transparent py-3 pl-11 pr-4 text-sm text-[var(--foreground)] placeholder:text-[var(--foreground-muted)] focus:outline-none"
+                />
+              </div>
+              <div class="location-badge flex items-center gap-2 px-4 py-2.5 text-[var(--foreground-muted)] text-sm whitespace-nowrap w-full sm:w-auto sm:border-l sm:border-[var(--border)]">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="text-[var(--orange)]">
+                  <path d="M17.657,16.657L13.414,20.9a1.998,1.998,0,0,1-2.827,0l-4.244-4.243a8,8,0,1,1,11.314,0Z" />
+                  <path d="M15,11a3,3,0,1,1-6,0,3,3,0,0,1,6,0Z" />
+                </svg>
+                <span>Windhoek</span>
+              </div>
+              <button
+                type="button"
+                id="heroFindBtn"
+                class="hero-search-btn relative inline-flex items-center justify-center font-display font-semibold rounded-xl transition-all duration-200 ease-out active:scale-[0.98] bg-[var(--orange)] text-white hover:bg-[var(--orange-dark)] px-6 py-3.5 text-sm gap-2 w-full sm:w-auto"
+              >
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M21.71,20.29,18,16.61A9,9,0,1,0,16.61,18l3.68,3.68a1,1,0,0,0,1.42,0A1,1,0,0,0,21.71,20.29ZM11,18a7,7,0,1,1,7-7A7,7,0,0,1,11,18Z" />
                 </svg>
-              </span>
-              <input
-                type="text"
-                id="heroSearchInput"
-                placeholder="Search for services... e.g. hair salon, plumber, car rent"
-                class="w-full rounded-xl border bg-[var(--card-bg)] py-3 pl-11 pr-4 text-sm text-[var(--foreground)] transition-all duration-300 placeholder:text-[var(--foreground-muted)] focus:outline-none border-[var(--border)] hover:border-[var(--border-hover)]"
-              />
+                Search
+              </button>
             </div>
-            <div class="location-badge flex items-center gap-2 px-4 py-2.5 bg-[var(--card-bg)] border border-[var(--border)] rounded-xl text-[var(--foreground-muted)] text-sm whitespace-nowrap w-full sm:w-auto">
-              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" class="text-[var(--orange)]">
-                <path d="M17.657,16.657L13.414,20.9a1.998,1.998,0,0,1-2.827,0l-4.244-4.243a8,8,0,1,1,11.314,0Z" />
-                <path d="M15,11a3,3,0,1,1-6,0,3,3,0,0,1,6,0Z" />
-              </svg>
-              <span>Windhoek</span>
-            </div>
-            <button
-              type="button"
-              id="heroFindBtn"
-              class="hero-search-btn relative inline-flex items-center justify-center font-display font-semibold rounded-xl transition-all duration-200 ease-out active:scale-[0.98] bg-[var(--orange)] text-white shadow-[0_2px_8px_rgba(63,156,23,0.3)] hover:bg-[var(--orange-dark)] hover:shadow-[0_4px_16px_rgba(63,156,23,0.4)] active:shadow-[0_1px_4px_rgba(63,156,23,0.3)] px-6 py-3.5 text-sm gap-2 w-full sm:w-auto"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M21.71,20.29,18,16.61A9,9,0,1,0,16.61,18l3.68,3.68a1,1,0,0,0,1.42,0A1,1,0,0,0,21.71,20.29ZM11,18a7,7,0,1,1,7-7A7,7,0,0,1,11,18Z" />
-              </svg>
-              Search
-            </button>
-          </div>
-        </form>
+          </form>
 
-        <!-- Popular Tags -->
-        <div class="mt-5 flex flex-wrap justify-center gap-1.5 text-xs text-[var(--foreground-muted)] px-2">
-          <span class="font-semibold">Popular:</span>
-          <a href="search.html?category=Salons" class="hover:text-[var(--orange)] transition-colors">Hair Salon</a>
-          <span>|</span>
-          <a href="search.html?category=Cleaning" class="hover:text-[var(--orange)] transition-colors">Cleaning</a>
-          <span>|</span>
-          <a href="search.html?category=Plumbing" class="hover:text-[var(--orange)] transition-colors">Plumber</a>
-          <span>|</span>
-          <a href="search.html?category=Car Rental" class="hover:text-[var(--orange)] transition-colors">Car Rental</a>
-          <span>|</span>
-          <a href="search.html?category=Electrical" class="hover:text-[var(--orange)] transition-colors">Electrician</a>
+          <!-- Popular Tags -->
+          <div class="mt-5 flex flex-wrap justify-center gap-1.5 text-xs text-white/60 px-2">
+            <span class="font-semibold text-white/80">Popular:</span>
+            <a href="search.html?category=Salons" class="hover:text-white transition-colors">Hair Salon</a>
+            <span>·</span>
+            <a href="search.html?category=Cleaning" class="hover:text-white transition-colors">Cleaning</a>
+            <span>·</span>
+            <a href="search.html?category=Plumbing" class="hover:text-white transition-colors">Plumber</a>
+            <span>·</span>
+            <a href="search.html?category=Car Rental" class="hover:text-white transition-colors">Car Rental</a>
+            <span>·</span>
+            <a href="search.html?category=Electrical" class="hover:text-white transition-colors">Electrician</a>
+          </div>
         </div>
+
+        <!-- Banners -->
+        <div id="bannersContainer" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6"></div>
       </div>
     </section>
 
@@ -236,12 +237,13 @@
     </section>
 
     <!-- STATS BAR -->
-    <section class="py-12 border-b border-[var(--border)] bg-[var(--background)]">
+    <section class="py-12 border-b border-[var(--border)] bg-[var(--background)]" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-<div><div id="providerCount" class="text-3xl font-black text-[var(--foreground)]">Loading...</div><div class="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Verified Providers</div></div>          <div><div class="text-3xl font-black text-[var(--foreground)]">12</div><div class="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Service Categories</div></div>
-          <div><div class="text-3xl font-black text-[var(--foreground)]">5,000+</div><div class="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Monthly Searches</div></div>
-          <div><div class="text-3xl font-black text-[var(--foreground)]">3+</div><div class="text-xs text-[var(--foreground-muted)] uppercase tracking-wider">Cities Covered</div></div>
+          <div><div id="providerCount" class="font-display text-3xl font-bold text-[var(--foreground)]">Loading...</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Verified providers</div></div>
+          <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">12</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Service categories</div></div>
+          <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">5,000+</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Monthly searches</div></div>
+          <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">3+</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Cities covered</div></div>
         </div>
       </div>
     </section>
@@ -257,7 +259,7 @@
       </div>
     </section>
 
-    <section class="py-16">
+    <section class="py-16" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex justify-between items-center mb-8">
           <div>
@@ -271,7 +273,7 @@
     </section>
 
     <!-- BROWSE BY CATEGORY -->
-    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]">
+    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="mb-12 text-center">
           <h2 class="text-3xl font-black text-[var(--foreground)]">Browse by Category</h2>
@@ -312,7 +314,7 @@
     </section>
 
     <!-- WHY LOCALINK -->
-    <section class="py-16">
+    <section class="py-16" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12">
           <h2 class="text-3xl font-black text-[var(--foreground)]">Why LocalLink</h2>
@@ -352,7 +354,7 @@
     </section>
 
     <!-- HOW IT WORKS -->
-    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]">
+    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12">
           <h2 class="text-3xl font-black text-[var(--foreground)]">How LocalLink Works</h2>
@@ -384,7 +386,7 @@
     </section>
 
     <!-- TESTIMONIALS -->
-    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]">
+    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]" data-reveal>
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="text-center mb-12">
           <h2 class="text-3xl font-black text-[var(--foreground)]">What Our Customers Say</h2>
@@ -397,7 +399,7 @@
     </section>
 
     <!-- CTA -->
-    <section class="py-16">
+    <section class="py-16" data-reveal>
       <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="bg-[var(--card-bg)] border-2 border-[var(--border)] rounded-[3rem] p-12 md:p-20 text-center relative overflow-hidden shadow-2xl">
           <h2 class="text-4xl md:text-5xl font-black text-[var(--foreground)] mb-6">List your business</h2>
@@ -410,7 +412,7 @@
     </section>
 
     <!-- ===== NEWSLETTER SECTION (MOVED FROM FOOTER) ===== -->
-    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]">
+    <section class="py-16 bg-[var(--background)] border-t border-[var(--border)]" data-reveal>
       <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="bg-[var(--card-bg)] p-8 md:p-12 rounded-3xl border border-[var(--border)] text-center">
           <h2 class="text-3xl font-black text-[var(--foreground)] mb-2">📧 Weekly Newsletter</h2>
