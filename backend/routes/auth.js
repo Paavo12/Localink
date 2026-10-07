@@ -238,7 +238,13 @@ router.post('/forgot-password', [
         [tokenHash, expires, user.id]
       );
 
-      const resetUrl = `${process.env.FRONTEND_URL || ''}/reset-password.html?token=${rawToken}`;
+      // FRONTEND_URL isn't set on Railway, so falling back to an empty
+      // string produced a broken link with no domain at all
+      // (reset-password.html?token=... with nothing in front of it).
+      // Fall back to the actual request's own host instead, same as the
+      // newsletter unsubscribe link already does.
+      const baseUrl = process.env.FRONTEND_URL || `${req.protocol}://${req.get('host')}`;
+      const resetUrl = `${baseUrl}/reset-password.html?token=${rawToken}`;
       sendPasswordResetEmail(user.email, user.full_name, resetUrl).catch(err => console.error('Password reset email error:', err));
     }
     res.json(genericResponse);
