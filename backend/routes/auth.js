@@ -1,11 +1,12 @@
 const express = require('express');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 const { body, validationResult } = require('express-validator');
 const validator = require('validator');
 const pool = require('../db/pool');
 const { authenticateToken } = require('../middleware/auth');
-const { sendProviderWelcomeEmail, sendAdminNotification } = require('../utils/email');
+const { sendProviderWelcomeEmail, sendAdminNotification, sendPasswordResetEmail } = require('../utils/email');
 
 const router = express.Router();
 
@@ -195,6 +196,89 @@ router.post('/login', [
     res.json({ token, user: { id: user.id, email: user.email, role: user.role, full_name: user.full_name } });
   } catch (err) {
     console.error(err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---------- FORGOT PASSWORD ----------
+// There's no separate "username" in this app -- login is by email, so
+// email recovery isn't something we can offer (if you don't remember the
+// address you signed up with, there's no second identifier to look it up
+// by). This covers the actual recoverable case: a forgotten password.
+//
+// Always returns the same generic message whether or not the email is
+// registered, so this endpoint can't be used to check who has an account
+// (account enumeration).
+router.post('/forgot-password', [
+  body('email').isEmail(),
+], async (req, res) => {
+  const errors = validationResult(req);
+  const genericResponse = { message: 'If that email is registered, a password reset link has been sent.' };
+  if (!errors.isEmpty()) return res.json(genericResponse);
+
+  const rawEmail = req.body.email.trim();
+  const normalized = validator.normalizeEmail(rawEmail, EMAIL_NORMALIZE_OPTS) || rawEmail;
+
+  try {
+    const result = await pool.query(
+      'SELECT id, email, full_name FROM users WHERE email = $1 OR LOWER(email) = LOWER($1) OR email = $2 LIMIT 1',
+      [rawEmail, normalized]
+    );
+    const user = result.rows[0];
+    if (user) {
+      // Raw token goes in the email link; only its hash is stored, same as
+      // a password -- so a database leak alone can't be replayed to reset
+      // anyone's account.
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const expires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await pool.query(
+        'UPDATE users SET password_reset_token_hash = $1, password_reset_expires = $2 WHERE id = $3',
+        [tokenHash, expires, user.id]
+      );
+
+      const resetUrl = `${process.env.FRONTEND_URL || ''}/reset-password.html?token=${rawToken}`;
+      sendPasswordResetEmail(user.email, user.full_name, resetUrl).catch(err => console.error('Password reset email error:', err));
+    }
+    res.json(genericResponse);
+  } catch (err) {
+    console.error('Forgot password error:', err);
+    // Still return the generic message -- don't leak server errors to a
+    // potential account-enumeration probe.
+    res.json(genericResponse);
+  }
+});
+
+// ---------- RESET PASSWORD ----------
+router.post('/reset-password', [
+  body('token').isString().notEmpty(),
+  body('password').isString().isLength({ min: MIN_PASSWORD_LENGTH, max: 128 })
+    .withMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ errors: errors.array(), error: errors.array()[0].msg });
+
+  const { token, password } = req.body;
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+  try {
+    const result = await pool.query(
+      'SELECT id FROM users WHERE password_reset_token_hash = $1 AND password_reset_expires > NOW()',
+      [tokenHash]
+    );
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'This reset link is invalid or has expired. Please request a new one.' });
+    }
+
+    const password_hash = await bcrypt.hash(password, 10);
+    await pool.query(
+      'UPDATE users SET password_hash = $1, password_reset_token_hash = NULL, password_reset_expires = NULL WHERE id = $2',
+      [password_hash, result.rows[0].id]
+    );
+    res.json({ message: 'Password updated. You can now log in with your new password.' });
+  } catch (err) {
+    console.error('Reset password error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

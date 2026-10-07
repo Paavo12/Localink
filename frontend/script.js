@@ -388,6 +388,67 @@ function specsChipsHtml(s) {
   return html;
 }
 
+// ---------- Shared: the specs + amenities fields for the Add/Edit car or
+// room forms. Used both for the blank "Add Car/Room" form and for each
+// "Edit" form, pre-filled with that listing's existing specs/amenities --
+// previously only the Add form had these fields, so there was no way to
+// set or change a car's accessories/specs after it was first created
+// (including the very first car/room added, since the registration flow
+// never collects them either).
+function specsAmenitiesFieldsHtml(isCarRental, isAccommodation, specs = {}, amenities = []) {
+  if (isCarRental) {
+    return `
+      <div class="grid grid-cols-2 gap-3">
+        <select name="spec_transmission" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+          <option value="">Transmission...</option>
+          <option value="Manual" ${specs.transmission === 'Manual' ? 'selected' : ''}>Manual</option>
+          <option value="Automatic" ${specs.transmission === 'Automatic' ? 'selected' : ''}>Automatic</option>
+        </select>
+        <input type="number" name="spec_seats" placeholder="Seats" min="1" max="20" value="${specs.seats ?? ''}" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+        <select name="spec_fuel_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+          <option value="">Fuel type...</option>
+          ${['Petrol', 'Diesel', 'Electric', 'Hybrid'].map(o => `<option value="${o}" ${specs.fuel_type === o ? 'selected' : ''}>${o}</option>`).join('')}
+        </select>
+        <select name="spec_car_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+          <option value="">Car type...</option>
+          ${['Sedan', 'SUV', 'Bakkie', 'Hatchback'].map(o => `<option value="${o}" ${specs.car_type === o ? 'selected' : ''}>${o}</option>`).join('')}
+        </select>
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
+        <div class="flex flex-wrap gap-2">
+          ${['GPS', 'Bluetooth', 'Air Conditioning', 'Child Seat'].map(a => `
+            <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
+              <input type="checkbox" name="amenity" value="${a}" ${amenities.includes(a) ? 'checked' : ''}> ${a}
+            </label>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+  if (isAccommodation) {
+    return `
+      <div class="grid grid-cols-2 gap-3">
+        <input type="number" name="spec_bedrooms" placeholder="Bedrooms" min="0" max="50" value="${specs.bedrooms ?? ''}" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+        <input type="number" name="spec_beds" placeholder="Beds" min="0" max="50" value="${specs.beds ?? ''}" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+        <input type="number" name="spec_max_guests" placeholder="Max guests" min="1" max="50" value="${specs.max_guests ?? ''}" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+        <input type="number" name="spec_bathrooms" placeholder="Bathrooms" min="0" max="50" value="${specs.bathrooms ?? ''}" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+      </div>
+      <div>
+        <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
+        <div class="flex flex-wrap gap-2">
+          ${['WiFi', 'Parking', 'Pool', 'Air Conditioning', 'Kitchen', 'TV', 'Washing Machine', 'Hot Water'].map(a => `
+            <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
+              <input type="checkbox" name="amenity" value="${a}" ${amenities.includes(a) ? 'checked' : ''}> ${a}
+            </label>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+  return '';
+}
+
 // ---------- Helper: Open Now ----------
 function isOpenNow(hours) {
   const now = new Date();
@@ -1336,6 +1397,7 @@ async function initDashboard() {
             ${specsChipsHtml(s)}
           </div>
           <div class="flex gap-2">
+            <button onclick="toggleEditService('${s.id}')" class="btn-secondary text-xs py-1 px-2">✏️ Edit</button>
             <button onclick="toggleServiceAvailability('${s.id}', ${s.is_available === false ? 'true' : 'false'}, this)" class="btn-secondary text-xs py-1 px-2">
               Mark ${s.is_available === false ? 'Available' : 'Unavailable'}
             </button>
@@ -1346,6 +1408,22 @@ async function initDashboard() {
             <button onclick="archiveService('${s.id}')" class="btn-secondary text-xs py-1 px-2" title="Remove from view without deleting (safe for cars/rooms with booking history)">📦 Archive</button>
             <button onclick="deleteService('${s.id}')" class="text-red-500">Delete</button>
           </div>
+        </div>
+        <div id="editService-${s.id}" class="hidden mt-3 p-3 bg-[var(--background-tertiary)] rounded-lg border border-[var(--border)]">
+          <form id="editServiceForm-${s.id}" class="space-y-3" data-service-id="${s.id}">
+            <input name="name" value="${escapeHtml(s.name)}" placeholder="${isCarRental ? 'Car (e.g. Toyota Corolla 2022)' : isAccommodation ? 'Room type (e.g. Deluxe Double Room)' : 'Service name'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+            <textarea name="description" placeholder="${isCarRental ? 'Any other details about the car...' : isAccommodation ? 'Any other details about the room...' : 'Description (optional)'}" rows="2" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">${escapeHtml(s.description || '')}</textarea>
+            ${specsAmenitiesFieldsHtml(isCarRental, isAccommodation, s.specs || {}, s.amenities || [])}
+            <input name="price" value="${s.price}" placeholder="${isCarRental ? 'Price per day (N$)' : isAccommodation ? 'Price per night (N$)' : 'Price (N$)'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
+            ${(isCarRental || isAccommodation)
+              ? `<input type="hidden" name="duration_minutes" value="1440">`
+              : `<input name="duration_minutes" value="${s.duration_minutes}" placeholder="Duration (minutes)" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">`
+            }
+            <div class="flex gap-2">
+              <button type="submit" class="btn-primary flex-1">Save Changes</button>
+              <button type="button" onclick="toggleEditService('${s.id}')" class="btn-secondary">Cancel</button>
+            </div>
+          </form>
         </div>
         ${(isCarRental || isAccommodation) ? `
           <div id="dateManager-${s.id}" class="hidden mt-3 p-3 bg-[var(--background-tertiary)] rounded-lg border border-[var(--border)]">
@@ -1468,58 +1546,7 @@ async function initDashboard() {
           <form id="addServiceForm" class="bg-[var(--card-bg)] p-5 rounded-2xl border space-y-3">
             <input name="name" placeholder="${isCarRental ? 'Car (e.g. Toyota Corolla 2022)' : isAccommodation ? 'Room type (e.g. Deluxe Double Room)' : 'Service name'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
             <textarea name="description" placeholder="${isCarRental ? 'Any other details about the car...' : isAccommodation ? 'Any other details about the room...' : 'Description (optional)'}" rows="2" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20"></textarea>
-            ${isCarRental ? `
-              <div class="grid grid-cols-2 gap-3">
-                <select name="spec_transmission" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                  <option value="">Transmission...</option>
-                  <option value="Manual">Manual</option>
-                  <option value="Automatic">Automatic</option>
-                </select>
-                <input type="number" name="spec_seats" placeholder="Seats" min="1" max="20" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                <select name="spec_fuel_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                  <option value="">Fuel type...</option>
-                  <option value="Petrol">Petrol</option>
-                  <option value="Diesel">Diesel</option>
-                  <option value="Electric">Electric</option>
-                  <option value="Hybrid">Hybrid</option>
-                </select>
-                <select name="spec_car_type" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                  <option value="">Car type...</option>
-                  <option value="Sedan">Sedan</option>
-                  <option value="SUV">SUV</option>
-                  <option value="Bakkie">Bakkie</option>
-                  <option value="Hatchback">Hatchback</option>
-                </select>
-              </div>
-              <div>
-                <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
-                <div class="flex flex-wrap gap-2">
-                  ${['GPS', 'Bluetooth', 'Air Conditioning', 'Child Seat'].map(a => `
-                    <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
-                      <input type="checkbox" name="amenity" value="${a}"> ${a}
-                    </label>
-                  `).join('')}
-                </div>
-              </div>
-            ` : ''}
-            ${isAccommodation ? `
-              <div class="grid grid-cols-2 gap-3">
-                <input type="number" name="spec_bedrooms" placeholder="Bedrooms" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                <input type="number" name="spec_beds" placeholder="Beds" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                <input type="number" name="spec_max_guests" placeholder="Max guests" min="1" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-                <input type="number" name="spec_bathrooms" placeholder="Bathrooms" min="0" max="50" class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)]">
-              </div>
-              <div>
-                <p class="text-xs font-semibold text-[var(--foreground-muted)] uppercase tracking-wide mb-1.5">Amenities</p>
-                <div class="flex flex-wrap gap-2">
-                  ${['WiFi', 'Parking', 'Pool', 'Air Conditioning', 'Kitchen', 'TV', 'Washing Machine', 'Hot Water'].map(a => `
-                    <label class="flex items-center gap-1.5 text-sm px-2.5 py-1.5 border rounded-lg cursor-pointer">
-                      <input type="checkbox" name="amenity" value="${a}"> ${a}
-                    </label>
-                  `).join('')}
-                </div>
-              </div>
-            ` : ''}
+            ${specsAmenitiesFieldsHtml(isCarRental, isAccommodation)}
             <input name="price" placeholder="${isCarRental ? 'Price per day (N$)' : isAccommodation ? 'Price per night (N$)' : 'Price (N$)'}" required class="w-full p-3 border rounded-xl bg-[var(--input-bg)] border-[var(--input-border)] focus:outline-none focus:border-[var(--orange)] focus:ring-2 focus:ring-[var(--orange)]/20">
             ${(isCarRental || isAccommodation)
               ? `<input type="hidden" name="duration_minutes" value="1440"><p class="text-xs text-[var(--foreground-muted)]">Booked per ${isCarRental ? 'day' : 'night'} (1 day = 1440 min, handled automatically).</p>`
@@ -1897,9 +1924,11 @@ async function initDashboard() {
       document.getElementById('financialSpecWrapDash')?.classList.toggle('hidden', this.value !== 'Financial Services');
     });
 
-    document.getElementById('addServiceForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const formData = new FormData(e.target);
+    // Shared by the Add form and every Edit form: pulls name/description/
+    // price/duration plus the specs_*/amenity fields into the shape the
+    // backend expects ({ ...fields, specs: {}, amenities: [] }).
+    function parseServiceFormData(formEl) {
+      const formData = new FormData(formEl);
       const data = {};
       const specs = {};
       const amenities = [];
@@ -1914,6 +1943,12 @@ async function initDashboard() {
       }
       data.specs = specs;
       data.amenities = amenities;
+      return data;
+    }
+
+    document.getElementById('addServiceForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = parseServiceFormData(e.target);
 
       const res = await apiFetch('/api/dashboard/services', { method: 'POST', body: JSON.stringify(data) });
       if (res.ok) {
@@ -1928,6 +1963,28 @@ async function initDashboard() {
         } catch (e) {}
         showToast(message, 'error');
       }
+    });
+
+    // One Edit form per service/car/room (hidden until "Edit" is clicked).
+    document.querySelectorAll('[id^="editServiceForm-"]').forEach(formEl => {
+      formEl.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const serviceId = formEl.dataset.serviceId;
+        const data = parseServiceFormData(formEl);
+        const res = await apiFetch(`/api/dashboard/services/${serviceId}`, { method: 'PUT', body: JSON.stringify(data) });
+        if (res.ok) {
+          showToast('Changes saved', 'success');
+          location.reload();
+        } else {
+          let message = 'Failed to save changes. Please try again.';
+          try {
+            const errData = await res.json();
+            if (errData.error) message = errData.error;
+            else if (errData.errors?.[0]?.msg) message = errData.errors[0].msg;
+          } catch (err) {}
+          showToast(message, 'error');
+        }
+      });
     });
 
     document.getElementById('hoursForm')?.addEventListener('submit', async (e) => {
@@ -2012,6 +2069,10 @@ function initLocationPicker(initialLat, initialLng) {
 window.updateBookingStatus = async (id, status) => {
   await apiFetch(`/api/dashboard/bookings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status }) });
   location.reload();
+};
+
+window.toggleEditService = (id) => {
+  document.getElementById(`editService-${id}`)?.classList.toggle('hidden');
 };
 
 window.deleteService = async (id) => {

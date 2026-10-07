@@ -10,6 +10,8 @@ CREATE TABLE users (
   role VARCHAR(20) CHECK (role IN ('client', 'provider', 'admin')) DEFAULT 'client',
   phone VARCHAR(50),
   is_active BOOLEAN DEFAULT true,
+  password_reset_token_hash TEXT,
+  password_reset_expires TIMESTAMP,
   created_at TIMESTAMP DEFAULT NOW()
 );
 

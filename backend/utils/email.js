@@ -187,6 +187,35 @@ async function sendAdminNotification(adminEmail, providerName, businessName, pro
   }
 }
 
+// ---------- Send Password Reset ----------
+async function sendPasswordResetEmail(toEmail, fullName, resetUrl) {
+  if (!toEmail) return;
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.log('⚠️ Email not sent: SMTP credentials missing in .env');
+    return;
+  }
+  try {
+    const transporter = getTransporter();
+    await transporter.sendMail({
+      from: `"LocalLink" <${process.env.SMTP_USER}>`,
+      to: toEmail,
+      subject: 'Reset your LocalLink password',
+      html: `
+        <h2>Password Reset Request</h2>
+        <p>Hi ${esc(fullName || 'there')},</p>
+        <p>We received a request to reset your LocalLink password. Click the button below to choose a new one. This link expires in 1 hour.</p>
+        <p><a href="${esc(resetUrl)}" style="display:inline-block;padding:10px 20px;background:#063577;color:#fff;border-radius:6px;text-decoration:none;">Reset Password</a></p>
+        <p>If you didn't request this, you can safely ignore this email — your password won't be changed.</p>
+        <br>
+        <p>– The LocalLink Team</p>
+      `,
+    });
+    console.log(`📧 Password reset email sent to ${toEmail}`);
+  } catch (err) {
+    console.error('❌ Password reset email failed:', err.message);
+  }
+}
+
 // ---------- Export ----------
 module.exports = {
   getTransporter,
@@ -195,4 +224,5 @@ module.exports = {
   sendPaymentConfirmationEmail,
   sendProviderWelcomeEmail,
   sendAdminNotification,
+  sendPasswordResetEmail,
 };

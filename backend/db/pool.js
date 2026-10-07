@@ -152,6 +152,13 @@ async function initializeTables() {
     await run(`ALTER TABLE services ADD COLUMN IF NOT EXISTS amenities TEXT[] DEFAULT '{}'`);
     console.log('✅ services.specs / amenities columns ensured');
 
+    // Forgot-password flow: a single-use, expiring reset token. Only the
+    // SHA-256 hash of the token is stored (like a password), so a database
+    // leak alone can't be used to reset anyone's account.
+    await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_token_hash TEXT`);
+    await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_reset_expires TIMESTAMP`);
+    console.log('✅ users.password_reset_token_hash / password_reset_expires columns ensured');
+
     // Same class of bug, swept across every other table with nullable/
     // defaulted columns that may have been added to schema.sql after the
     // live database was first created. All of these are safe no-ops if the
