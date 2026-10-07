@@ -4,13 +4,22 @@ let currentUser = null;
 
 // XSS protection
 function escapeHtml(str) {
-  if (!str) return '';
-  return str
+  // null/undefined -> ''. Numbers etc. are converted first: the old version
+  // called .replace() directly and threw a TypeError for any non-string
+  // (e.g. a numeric field), and returned '' for the number 0.
+  if (str === null || str === undefined) return '';
+  return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function safeUrl(url, fallback = '#') {
+  if (typeof url !== 'string') return fallback;
+  const trimmed = url.trim();
+  return /^(https?:)?\/\//i.test(trimmed) || trimmed.startsWith('/') ? trimmed : fallback;
 }
 
 // ========== TOAST NOTIFICATIONS ==========
@@ -28,9 +37,10 @@ function showToast(message, type = 'info', duration = 4000) {
   toast.className = `toast toast-${type}`;
   toast.innerHTML = `
     <span class="toast-icon">${icons[type] || 'ℹ️'}</span>
-    <span>${message}</span>
+    <span class="toast-message"></span>
     <button class="toast-close" aria-label="Close notification">&times;</button>
   `;
+  toast.querySelector('.toast-message').textContent = message;
   
   container.appendChild(toast);
   
@@ -1175,8 +1185,8 @@ window.submitBooking = async (serviceId, providerId) => {
       showToast('Booking sent! 🎉', 'success');
       location.reload();
     } else {
-      const data = await res.json();
-      showToast(data.error || 'Booking failed', 'error');
+      const data = await res.json().catch(() => ({}));
+      showToast(data.error || (data.errors && data.errors[0]?.msg) || 'Booking failed', 'error');
       if (btn) { btn.disabled = false; btn.textContent = originalText; btn.classList.remove('opacity-70'); }
     }
   } catch (err) {
@@ -1184,27 +1194,6 @@ window.submitBooking = async (serviceId, providerId) => {
     if (btn) { btn.disabled = false; btn.textContent = originalText; btn.classList.remove('opacity-70'); }
   }
 };
-async function loadBanners() {
-  const container = document.getElementById('bannersContainer');
-  if (!container) return;
-  try {
-    const res = await fetch('/api/banners');
-    const banners = await res.json();
-    if (banners.length === 0) return;
-    container.innerHTML = `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        ${banners.map(b => `
-          <a href="${b.link_url || '#'}" class="block rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-shadow">
-            <img src="${b.image_url}" alt="${b.title}" class="w-full h-40 object-cover">
-            ${b.title ? `<div class="p-3 bg-[var(--card-bg)] font-bold">${b.title}</div>` : ''}
-          </a>
-        `).join('')}
-      </div>
-    `;
-  } catch (err) {
-    console.error('Failed to load banners:', err);
-  }
-}
 // Request push notification permission
 async function requestPushPermission() {
   if (!('Notification' in window)) {
@@ -3004,6 +2993,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     loadTestimonials();
     loadFeaturedProviders();
     loadTopRated();
+    loadBanners();
   }
 });
 
@@ -3050,14 +3040,15 @@ async function loadBanners() {
   if (!container) return;
   try {
     const res = await fetch('/api/banners');
+    if (!res.ok) return;
     const banners = await res.json();
-    if (banners.length === 0) return;
+    if (!Array.isArray(banners) || banners.length === 0) return;
     container.innerHTML = `
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
         ${banners.map(b => `
-          <a href="${b.link_url || '#'}" class="block rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-shadow">
-            <img src="${b.image_url}" alt="${b.title}" class="w-full h-40 object-cover">
-            ${b.title ? `<div class="p-3 bg-[var(--card-bg)] font-bold">${b.title}</div>` : ''}
+          <a href="${escapeHtml(safeUrl(b.link_url))}" class="block rounded-2xl overflow-hidden shadow-md hover:shadow-xl transition-shadow">
+            <img src="${escapeHtml(safeUrl(b.image_url, ''))}" alt="${escapeHtml(b.title)}" class="w-full h-40 object-cover" loading="lazy">
+            ${b.title ? `<div class="p-3 bg-[var(--card-bg)] font-bold">${escapeHtml(b.title)}</div>` : ''}
           </a>
         `).join('')}
       </div>

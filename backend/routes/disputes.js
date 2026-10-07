@@ -2,11 +2,22 @@ const express = require('express');
 const router = express.Router();
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
+const { isUUID } = require('../utils/validate');
+
+const DISPUTE_STATUSES = ['open', 'investigating', 'resolved', 'closed'];
+
+router.param('id', (req, res, next, id) => (isUUID(id) ? next() : res.status(400).json({ error: 'Invalid dispute id' })));
 
 // Create dispute (client)
 router.post('/', authenticateToken, async (req, res) => {
-  const { booking_id, reason, description } = req.body;
+  const { booking_id, description } = req.body;
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
   const client_id = req.user.id;
+  if (!isUUID(booking_id)) return res.status(400).json({ error: 'A valid booking is required' });
+  if (!reason) return res.status(400).json({ error: 'Please give a reason' });
+  if (reason.length > 500 || (description && String(description).length > 5000)) {
+    return res.status(400).json({ error: 'Reason or description is too long' });
+  }
   try {
     // Verify booking belongs to client
     const booking = await pool.query(
@@ -16,14 +27,22 @@ router.post('/', authenticateToken, async (req, res) => {
     if (booking.rows.length === 0) {
       return res.status(404).json({ error: 'Booking not found' });
     }
+    const openDispute = await pool.query(
+      `SELECT 1 FROM disputes WHERE booking_id = $1 AND status NOT IN ('resolved', 'closed') LIMIT 1`,
+      [booking_id]
+    );
+    if (openDispute.rows.length > 0) {
+      return res.status(409).json({ error: 'There is already an open dispute for this booking' });
+    }
     
     const result = await pool.query(
       `INSERT INTO disputes (booking_id, client_id, provider_id, reason, description)
        VALUES ($1, $2, $3, $4, $5) RETURNING *`,
-      [booking_id, client_id, booking.rows[0].provider_id, reason, description]
+      [booking_id, client_id, booking.rows[0].provider_id, reason, description || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
+    console.error('Dispute route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -64,6 +83,7 @@ router.get('/', authenticateToken, requireRole('admin'), async (req, res) => {
     `);
     res.json(result.rows);
   } catch (err) {
+    console.error('Dispute route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -72,15 +92,20 @@ router.get('/', authenticateToken, requireRole('admin'), async (req, res) => {
 router.put('/:id', authenticateToken, requireRole('admin'), async (req, res) => {
   const { id } = req.params;
   const { status, resolution } = req.body;
+  if (!DISPUTE_STATUSES.includes(status)) {
+    return res.status(400).json({ error: `Status must be one of: ${DISPUTE_STATUSES.join(', ')}` });
+  }
   try {
-    await pool.query(
-      `UPDATE disputes 
-       SET status = $1, resolution = $2, updated_at = NOW() 
+    const result = await pool.query(
+      `UPDATE disputes
+       SET status = $1, resolution = COALESCE($2, resolution), updated_at = NOW()
        WHERE id = $3`,
-      [status, resolution, id]
+      [status, resolution || null, id]
     );
+    if (result.rowCount === 0) return res.status(404).json({ error: 'Dispute not found' });
     res.json({ message: 'Dispute updated' });
   } catch (err) {
+    console.error('Dispute route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -111,6 +136,7 @@ router.get('/:id/messages', authenticateToken, async (req, res) => {
     );
     res.json(result.rows);
   } catch (err) {
+    console.error('Dispute route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -119,9 +145,10 @@ router.get('/:id/messages', authenticateToken, async (req, res) => {
 router.post('/:id/messages', authenticateToken, async (req, res) => {
   const { id } = req.params;
   const { message } = req.body;
-  if (!message || !message.trim()) {
+  if (typeof message !== 'string' || !message.trim()) {
     return res.status(400).json({ error: 'Message is required' });
   }
+  if (message.length > 5000) return res.status(400).json({ error: 'Message is too long' });
   try {
     if (!(await canAccessDispute(id, req.user))) {
       return res.status(403).json({ error: 'Not authorized' });
@@ -133,6 +160,7 @@ router.post('/:id/messages', authenticateToken, async (req, res) => {
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
+    console.error('Dispute route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

@@ -133,7 +133,7 @@
             <div><label class="text-xs font-black">Full Name</label><input type="text" id="fullName" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
             <div><label class="text-xs font-black">Email</label><input type="email" id="email" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
             <div><label class="text-xs font-black">Phone (optional)</label><input type="tel" id="phone" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
-            <div><label class="text-xs font-black">Password (min 6 chars)</label><input type="password" id="password" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
+            <div><label class="text-xs font-black">Password (min 8 chars)</label><input type="password" id="password" required minlength="8" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
           </div>
           <button type="button" class="btn-primary mt-4" onclick="goToStep(2)">Next →</button>
         </div>

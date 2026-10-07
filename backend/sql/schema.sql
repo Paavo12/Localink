@@ -58,7 +58,9 @@ CREATE TABLE business_hours (
   open_time TIME,
   close_time TIME,
   is_closed BOOLEAN DEFAULT false,
-  created_at TIMESTAMP DEFAULT NOW()  -- added this line
+  created_at TIMESTAMP DEFAULT NOW(),
+  -- Required by the ON CONFLICT upsert in POST /api/dashboard/hours.
+  CONSTRAINT unique_provider_day UNIQUE (provider_id, day_of_week)
 );
 
 -- Appointments
@@ -217,3 +219,8 @@ CREATE INDEX IF NOT EXISTS idx_anonymous_comments_provider ON anonymous_comments
 CREATE INDEX IF NOT EXISTS idx_reports_provider ON reports(provider_id);
 CREATE INDEX IF NOT EXISTS idx_payment_requests_user ON payment_requests(user_id);
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
+CREATE INDEX IF NOT EXISTS idx_quote_recipients_provider ON quote_recipients(provider_id);
+CREATE INDEX IF NOT EXISTS idx_quote_recipients_quote ON quote_recipients(quote_id);
+CREATE INDEX IF NOT EXISTS idx_reviews_client ON reviews(client_id);
+CREATE INDEX IF NOT EXISTS idx_appointments_service_time ON appointments(service_id, start_time);
+CREATE INDEX IF NOT EXISTS idx_blocked_dates_service ON blocked_dates(service_id);

@@ -2,12 +2,13 @@ const express = require('express');
 const { authenticateToken } = require('../middleware/auth');
 const pool = require('../db/pool');
 const { body, validationResult } = require('express-validator');
+const { isUUID } = require('../utils/validate');
 const router = express.Router();
 
 const reviewValidation = [
   body('providerId').isUUID().withMessage('Invalid provider ID'),
   body('rating').isInt({ min: 1, max: 5 }).withMessage('Rating must be between 1 and 5'),
-  body('comment').optional().trim().escape(),
+  body('comment').optional({ nullable: true }).isString().trim().isLength({ max: 2000 }).withMessage('Comment is too long (max 2000 characters)'),
   body('isAnonymous').optional().isBoolean().toBoolean(),
 ];
 
@@ -15,12 +16,24 @@ const reviewValidation = [
 router.post('/', authenticateToken, reviewValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
-    return res.status(400).json({ errors: errors.array() });
+    return res.status(400).json({ errors: errors.array(), error: errors.array()[0].msg });
   }
 
   const { providerId, rating, comment, isAnonymous } = req.body;
   const clientId = req.user.id;
+  if (providerId === clientId) {
+    return res.status(400).json({ error: 'You cannot review your own business' });
+  }
   try {
+    // One review per client per business. Previously any account could post
+    // unlimited reviews and inflate or tank a provider's average rating.
+    const existing = await pool.query(
+      'SELECT 1 FROM reviews WHERE provider_id = $1 AND client_id = $2 LIMIT 1',
+      [providerId, clientId]
+    );
+    if (existing.rows.length > 0) {
+      return res.status(409).json({ error: 'You have already reviewed this business' });
+    }
     await pool.query(
       `INSERT INTO reviews (provider_id, client_id, rating, comment, is_anonymous)
        VALUES ($1, $2, $3, $4, $5)`,
@@ -28,6 +41,7 @@ router.post('/', authenticateToken, reviewValidation, async (req, res) => {
     );
     res.status(201).json({ message: 'Review added' });
   } catch (err) {
+    if (err.code === '23503') return res.status(404).json({ error: 'Business not found' });
     console.error(err);
     res.status(500).json({ error: 'Server error' });
   }
@@ -36,15 +50,22 @@ router.post('/', authenticateToken, reviewValidation, async (req, res) => {
 // Get reviews for a business (public)
 router.get('/business/:providerId', async (req, res) => {
   const { providerId } = req.params;
-  const result = await pool.query(
-    `SELECT r.*, u.full_name 
-     FROM reviews r
-     JOIN users u ON r.client_id = u.id
-     WHERE r.provider_id = $1 AND r.is_anonymous = false
-     ORDER BY r.created_at DESC`,
-    [providerId]
-  );
-  res.json(result.rows);
+  if (!isUUID(providerId)) return res.status(400).json({ error: 'Invalid provider id' });
+  try {
+    const result = await pool.query(
+      `SELECT r.*, u.full_name
+       FROM reviews r
+       JOIN users u ON r.client_id = u.id
+       WHERE r.provider_id = $1 AND r.is_anonymous = false
+       ORDER BY r.created_at DESC
+       LIMIT 200`,
+      [providerId]
+    );
+    res.json(result.rows);
+  } catch (err) {
+    console.error('Get business reviews error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
 });
 // Get top 3 reviews across all providers
 router.get('/top', async (req, res) => {
@@ -88,9 +109,13 @@ router.get('/mine', authenticateToken, async (req, res) => {
 router.put('/:id/respond', authenticateToken, async (req, res) => {
   const { id } = req.params;
   const { response } = req.body;
-  if (!response || !response.trim()) {
+  if (typeof response !== 'string' || !response.trim()) {
     return res.status(400).json({ error: 'Reply text is required' });
   }
+  if (response.length > 2000) {
+    return res.status(400).json({ error: 'Reply is too long (max 2000 characters)' });
+  }
+  if (!isUUID(id)) return res.status(400).json({ error: 'Invalid review id' });
   try {
     const check = await pool.query('SELECT provider_id FROM reviews WHERE id = $1', [id]);
     if (check.rows.length === 0) return res.status(404).json({ error: 'Review not found' });

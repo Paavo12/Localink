@@ -1,13 +1,22 @@
 const express = require('express');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireRole } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 const pool = require('../db/pool');
 const { uploadBuffer } = require('../utils/cloudinary');
+const { isUUID } = require('../utils/validate');
 
 const router = express.Router();
 
+// Every upload here belongs to a provider profile. Clients were previously
+// able to upload too (filling Cloudinary storage with files that were never
+// attached to anything, since their UPDATE matched no profile).
+const provider = [authenticateToken, requireRole('provider')];
+
+// Photos per car/room/service.
+const MAX_SERVICE_IMAGES = 20;
+
 // Upload logo
-router.post('/logo', authenticateToken, upload.single('image'), async (req, res) => {
+router.post('/logo', provider, upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     const result = await uploadBuffer(req.file.buffer, { folder: 'localink/logos' });
@@ -23,7 +32,7 @@ router.post('/logo', authenticateToken, upload.single('image'), async (req, res)
 // Upload owner/provider photo -- a real headshot of the person running the
 // business, distinct from the business logo, so clients can see who
 // they're actually dealing with.
-router.post('/owner-photo', authenticateToken, upload.single('image'), async (req, res) => {
+router.post('/owner-photo', provider, upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     const result = await uploadBuffer(req.file.buffer, {
@@ -40,7 +49,7 @@ router.post('/owner-photo', authenticateToken, upload.single('image'), async (re
 });
 
 // Upload cover image
-router.post('/cover', authenticateToken, upload.single('image'), async (req, res) => {
+router.post('/cover', provider, upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     const result = await uploadBuffer(req.file.buffer, { folder: 'localink/covers' });
@@ -54,14 +63,18 @@ router.post('/cover', authenticateToken, upload.single('image'), async (req, res
 });
 
 // Upload service image(s) -- accepts multiple files in one request
-router.post('/service/:serviceId', authenticateToken, upload.array('images', 10), async (req, res) => {
+router.post('/service/:serviceId', provider, upload.array('images', 10), async (req, res) => {
   const { serviceId } = req.params;
   if (!req.files || req.files.length === 0) return res.status(400).json({ error: 'No file uploaded' });
+  if (!isUUID(serviceId)) return res.status(400).json({ error: 'Invalid service id' });
   try {
     // Verify ownership
-    const check = await pool.query('SELECT provider_id FROM services WHERE id = $1', [serviceId]);
+    const check = await pool.query('SELECT provider_id, COALESCE(array_length(image_urls, 1), 0) AS n FROM services WHERE id = $1', [serviceId]);
     if (check.rows.length === 0 || check.rows[0].provider_id !== req.user.id) {
       return res.status(403).json({ error: 'Not authorized' });
+    }
+    if (check.rows[0].n + req.files.length > MAX_SERVICE_IMAGES) {
+      return res.status(400).json({ error: `A listing can have at most ${MAX_SERVICE_IMAGES} photos. Remove some first.` });
     }
     // Upload every file to Cloudinary in parallel, then append all resulting
     // URLs to image_urls in a single DB update (avoids one round-trip per photo).
@@ -81,7 +94,7 @@ router.post('/service/:serviceId', authenticateToken, upload.array('images', 10)
 });
 
 // Upload portfolio image
-router.post('/portfolio', authenticateToken, upload.single('image'), async (req, res) => {
+router.post('/portfolio', provider, upload.single('image'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   try {
     const result = await uploadBuffer(req.file.buffer, { folder: `localink/portfolio/${req.user.id}` });
@@ -94,9 +107,10 @@ router.post('/portfolio', authenticateToken, upload.single('image'), async (req,
 });
 
 // Remove a single photo from a service by its index in image_urls
-router.delete('/service/:serviceId/image/:index', authenticateToken, async (req, res) => {
+router.delete('/service/:serviceId/image/:index', provider, async (req, res) => {
   const { serviceId, index } = req.params;
   const idx = parseInt(index, 10);
+  if (!isUUID(serviceId)) return res.status(400).json({ error: 'Invalid service id' });
   try {
     const check = await pool.query('SELECT provider_id, image_urls FROM services WHERE id = $1', [serviceId]);
     if (check.rows.length === 0 || check.rows[0].provider_id !== req.user.id) {

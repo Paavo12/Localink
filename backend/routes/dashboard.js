@@ -1,8 +1,14 @@
 const express = require('express');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
 const { body, validationResult } = require('express-validator');
+const { isUUID, isHttpUrl, asyncHandler } = require('../utils/validate');
+const { cancelBookingCalendarEvent } = require('../utils/google-calendar');
 const router = express.Router();
+
+// Provider-only routes. Previously any logged-in client could call these
+// (e.g. create "services" under their own user id).
+const provider = [authenticateToken, requireRole('provider')];
 
 // Helper: clean price string to numeric value
 function cleanPrice(price) {
@@ -27,39 +33,44 @@ function getTierLimits(tier) {
 
 // Validation chains
 const profileValidation = [
-  body('business_name').notEmpty().trim().escape().withMessage('Business name is required'),
-  body('description').optional().trim().escape(),
-  body('category').optional().trim().escape(),
-  body('address').optional().trim().escape(),
+  body('business_name').notEmpty().trim().isLength({ max: 255 }).withMessage('Business name is required (max 255 characters)'),
+  body('description').optional({ nullable: true }).trim().isLength({ max: 5000 }),
+  body('category').optional({ nullable: true }).trim().isLength({ max: 100 }),
+  body('address').optional({ nullable: true }).trim().isLength({ max: 500 }),
   body('lat').optional().isFloat({ min: -90, max: 90 }).withMessage('Invalid latitude'),
   body('lng').optional().isFloat({ min: -180, max: 180 }).withMessage('Invalid longitude'),
-  body('whatsapp_number').optional().trim().escape(),
+  body('whatsapp_number').optional({ nullable: true }).trim().isLength({ max: 50 }),
 ];
 
 const serviceValidation = [
-  body('name').notEmpty().trim().escape().withMessage('Service name is required'),
-  body('description').optional().trim().escape(),
+  body('name').notEmpty().trim().isLength({ max: 255 }).withMessage('Service name is required (max 255 characters)'),
+  body('description').optional({ nullable: true }).trim(),
   body('price').isNumeric().withMessage('Price must be a number').customSanitizer(value => cleanPrice(value)),
   body('duration_minutes').isInt({ min: 1 }).withMessage('Duration must be a positive integer'),
 ];
 
 // ---------- Stats ----------
-router.get('/stats', authenticateToken, async (req, res) => {
+router.get('/stats', provider, asyncHandler(async (req, res) => {
   const pid = req.user.id;
-  const bookings = await pool.query('SELECT COUNT(*) FROM appointments WHERE provider_id = $1', [pid]);
-  const reviews = await pool.query('SELECT COUNT(*) FROM reviews WHERE provider_id = $1', [pid]);
-  const quotes = await pool.query('SELECT COUNT(*) FROM quote_requests WHERE provider_id = $1', [pid]);
-  const profileViews = await pool.query('SELECT COUNT(*) FROM profile_views WHERE provider_id = $1', [pid]);
+  const [bookings, reviews, quotes, profileViews] = await Promise.all([
+    pool.query('SELECT COUNT(*) FROM appointments WHERE provider_id = $1', [pid]),
+    pool.query('SELECT COUNT(*) FROM reviews WHERE provider_id = $1', [pid]),
+    // Count broadcast quotes this provider received too, not only direct ones.
+    pool.query(`SELECT COUNT(*) FROM quote_requests q
+                WHERE q.provider_id = $1
+                   OR EXISTS (SELECT 1 FROM quote_recipients qr WHERE qr.quote_id = q.id AND qr.provider_id = $1)`, [pid]),
+    pool.query('SELECT COUNT(*) FROM profile_views WHERE provider_id = $1', [pid]),
+  ]);
   res.json({
     totalBookings: parseInt(bookings.rows[0].count),
     totalReviews: parseInt(reviews.rows[0].count),
     totalQuotes: parseInt(quotes.rows[0].count),
     profileViews: parseInt(profileViews.rows[0].count) || 0
   });
-});
+}));
 
 // ---------- Recent bookings ----------
-router.get('/recent-bookings', authenticateToken, async (req, res) => {
+router.get('/recent-bookings', provider, asyncHandler(async (req, res) => {
   const result = await pool.query(
     `SELECT a.*, s.name as service_name, u.full_name as client_name
      FROM appointments a
@@ -70,26 +81,34 @@ router.get('/recent-bookings', authenticateToken, async (req, res) => {
     [req.user.id]
   );
   res.json(result.rows);
-});
+}));
 
 // ---------- Update booking status ----------
-router.put('/bookings/:id/status', authenticateToken, async (req, res) => {
+router.put('/bookings/:id/status', provider, asyncHandler(async (req, res) => {
   const { status } = req.body;
   if (!['pending','confirmed','cancelled','completed'].includes(status)) {
     return res.status(400).json({ error: 'Invalid status' });
   }
-  await pool.query('UPDATE appointments SET status = $1 WHERE id = $2 AND provider_id = $3', [status, req.params.id, req.user.id]);
+  if (!isUUID(req.params.id)) return res.status(400).json({ error: 'Invalid booking id' });
+  const result = await pool.query(
+    'UPDATE appointments SET status = $1 WHERE id = $2 AND provider_id = $3 RETURNING provider_id, calendar_event_id',
+    [status, req.params.id, req.user.id]
+  );
+  if (result.rowCount === 0) return res.status(404).json({ error: 'Booking not found' });
+  // Keep the provider's Google Calendar in sync (this used to happen only in
+  // an unused duplicate of this route in bookings.js).
+  if (status === 'cancelled') cancelBookingCalendarEvent(result.rows[0]);
   res.json({ message: 'Updated' });
-});
+}));
 
 // ---------- Get provider profile ----------
-router.get('/profile', authenticateToken, async (req, res) => {
+router.get('/profile', provider, asyncHandler(async (req, res) => {
   const result = await pool.query('SELECT * FROM provider_profiles WHERE user_id = $1', [req.user.id]);
   res.json(result.rows[0] || {});
-});
+}));
 
 // ---------- Update provider profile ----------
-router.put('/profile', authenticateToken, profileValidation, async (req, res) => {
+router.put('/profile', provider, profileValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -114,10 +133,10 @@ router.put('/profile', authenticateToken, profileValidation, async (req, res) =>
 });
 
 // ---------- Services CRUD ----------
-router.get('/services', authenticateToken, async (req, res) => {
-  const result = await pool.query('SELECT * FROM services WHERE provider_id = $1', [req.user.id]);
+router.get('/services', provider, asyncHandler(async (req, res) => {
+  const result = await pool.query('SELECT * FROM services WHERE provider_id = $1 ORDER BY created_at', [req.user.id]);
   res.json(result.rows);
-});
+}));
 
 // Structured specs a client can actually scan/filter on, instead of just a
 // free-text description. Different fields make sense for different
@@ -148,7 +167,7 @@ function sanitizeSpecsAndAmenities(category, rawSpecs, rawAmenities) {
   return { specs, amenities };
 }
 
-router.post('/services', authenticateToken, serviceValidation, async (req, res) => {
+router.post('/services', provider, serviceValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -195,7 +214,7 @@ router.post('/services', authenticateToken, serviceValidation, async (req, res) 
   }
 });
 
-router.put('/services/:id', authenticateToken, serviceValidation, async (req, res) => {
+router.put('/services/:id', provider, serviceValidation, async (req, res) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -230,7 +249,7 @@ router.put('/services/:id', authenticateToken, serviceValidation, async (req, re
   }
 });
 
-router.delete('/services/:id', authenticateToken, async (req, res) => {
+router.delete('/services/:id', provider, async (req, res) => {
   const { id } = req.params;
   try {
     const result = await pool.query('DELETE FROM services WHERE id = $1 AND provider_id = $2 RETURNING id', [id, req.user.id]);
@@ -256,7 +275,7 @@ router.delete('/services/:id', authenticateToken, async (req, res) => {
 
 // Toggle availability of a service (e.g. mark a room as fully booked, or a
 // rental car as unavailable). Providers can flip this any time.
-router.put('/services/:id/availability', authenticateToken, async (req, res) => {
+router.put('/services/:id/availability', provider, async (req, res) => {
   const { id } = req.params;
   const { is_available } = req.body;
   if (typeof is_available !== 'boolean') {
@@ -283,7 +302,7 @@ router.put('/services/:id/availability', authenticateToken, async (req, res) => 
 // bookings attached -- the database correctly refuses to delete anything
 // still referenced by a booking (to protect booking history), so archiving
 // is the way to permanently remove it from view without breaking that link.
-router.put('/services/:id/archive', authenticateToken, async (req, res) => {
+router.put('/services/:id/archive', provider, async (req, res) => {
   const { id } = req.params;
   try {
     const result = await pool.query(
@@ -301,18 +320,23 @@ router.put('/services/:id/archive', authenticateToken, async (req, res) => {
 });
 
 // ---------- Business hours ----------
-router.get('/hours', authenticateToken, async (req, res) => {
-  const result = await pool.query('SELECT * FROM business_hours WHERE provider_id = $1', [req.user.id]);
+router.get('/hours', provider, asyncHandler(async (req, res) => {
+  const result = await pool.query('SELECT * FROM business_hours WHERE provider_id = $1 ORDER BY day_of_week', [req.user.id]);
   res.json(result.rows);
-});
+}));
 
-router.post('/hours', authenticateToken, async (req, res) => {
-  const { day_of_week, open_time, close_time, is_closed } = req.body;
-  if (day_of_week === undefined || day_of_week < 0 || day_of_week > 6) {
+router.post('/hours', provider, async (req, res) => {
+  const { open_time, close_time, is_closed } = req.body;
+  const day_of_week = parseInt(req.body.day_of_week, 10);
+  if (isNaN(day_of_week) || day_of_week < 0 || day_of_week > 6) {
     return res.status(400).json({ error: 'Invalid day of week' });
   }
-  const open = open_time && open_time.trim() !== '' ? open_time : null;
-  const close = close_time && close_time.trim() !== '' ? close_time : null;
+  const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+  const open = typeof open_time === 'string' && open_time.trim() !== '' ? open_time.trim() : null;
+  const close = typeof close_time === 'string' && close_time.trim() !== '' ? close_time.trim() : null;
+  if ((open && !TIME_RE.test(open)) || (close && !TIME_RE.test(close))) {
+    return res.status(400).json({ error: 'Times must be in HH:MM format' });
+  }
   const closed = is_closed === true || is_closed === 'true';
   if (!closed && (!open || !close)) {
     return res.status(400).json({ error: 'Open and close times required if not closed' });
@@ -332,14 +356,8 @@ router.post('/hours', authenticateToken, async (req, res) => {
   }
 });
 
-// ---------- Track profile view ----------
-router.post('/track-view', authenticateToken, async (req, res) => {
-  await pool.query('INSERT INTO profile_views (provider_id) VALUES ($1)', [req.user.id]);
-  res.json({ ok: true });
-});
-
 // ---------- Profile views chart ----------
-router.get('/profile-views-chart', authenticateToken, async (req, res) => {
+router.get('/profile-views-chart', provider, async (req, res) => {
   try {
     // Actually honor the pricing page's claim: Verified gets 7 days,
     // Premium gets 30. Previously this was hardcoded to 30 for every tier,
@@ -397,7 +415,7 @@ router.put('/notifications/read', authenticateToken, async (req, res) => {
 
 // ========== PORTFOLIO MANAGEMENT ==========
 // GET all portfolio items for the logged-in provider
-router.get('/portfolio', authenticateToken, async (req, res) => {
+router.get('/portfolio', provider, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT id, image_url, title, description, sort_order, created_at
@@ -414,10 +432,13 @@ router.get('/portfolio', authenticateToken, async (req, res) => {
 });
 
 // POST a new portfolio item
-router.post('/portfolio', authenticateToken, async (req, res) => {
+router.post('/portfolio', provider, async (req, res) => {
   const { image_url, title, description } = req.body;
-  if (!image_url) {
-    return res.status(400).json({ error: 'Image URL is required' });
+  if (!image_url || !isHttpUrl(image_url)) {
+    return res.status(400).json({ error: 'A valid image URL is required' });
+  }
+  if ((title && String(title).length > 255) || (description && String(description).length > 2000)) {
+    return res.status(400).json({ error: 'Title or description is too long' });
   }
   try {
     const result = await pool.query(
@@ -434,7 +455,7 @@ router.post('/portfolio', authenticateToken, async (req, res) => {
 });
 
 // DELETE a portfolio item
-router.delete('/portfolio/:id', authenticateToken, async (req, res) => {
+router.delete('/portfolio/:id', provider, async (req, res) => {
   const { id } = req.params;
   try {
     const result = await pool.query(
@@ -456,12 +477,14 @@ router.delete('/portfolio/:id', authenticateToken, async (req, res) => {
 // Public endpoint to get portfolio for a specific provider
 router.get('/portfolio/public/:providerId', async (req, res) => {
   const { providerId } = req.params;
+  if (!isUUID(providerId)) return res.status(400).json({ error: 'Invalid provider id' });
   try {
     const result = await pool.query(
       `SELECT id, image_url, title, description, sort_order, created_at
        FROM portfolio_items
        WHERE provider_id = $1
-       ORDER BY sort_order ASC, created_at DESC`,
+       ORDER BY sort_order ASC, created_at DESC
+       LIMIT 100`,
       [providerId]
     );
     res.json(result.rows);

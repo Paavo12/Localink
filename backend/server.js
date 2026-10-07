@@ -9,6 +9,14 @@ console.log('Starting server...');
 console.log('NODE_ENV:', process.env.NODE_ENV);
 console.log('PORT from env:', process.env.PORT);
 
+// Fail fast on a missing JWT secret. Without it, jwt.sign() throws on every
+// login and jwt.verify() rejects every token, so the site looks "up" but
+// nobody can log in.
+if (!process.env.JWT_SECRET) {
+  console.error('❌ JWT_SECRET environment variable is missing. Refusing to start.');
+  process.exit(1);
+}
+
 // Global safety net: Node.js (v15+) terminates the ENTIRE process on any
 // uncaught exception or unhandled promise rejection by default. With this
 // much async code across the app (notifications, email, Cloudinary
@@ -70,6 +78,23 @@ app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/register-provider', authLimiter);
 
+// Public, unauthenticated write endpoints (quote requests fan out to every
+// provider in a category; anonymous comments and newsletter sign-ups need
+// no account). A tighter limit keeps a single IP from spamming them.
+const publicWriteLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({ error: 'Too many submissions. Please try again later.' });
+  },
+});
+app.post('/api/quotes', publicWriteLimiter);
+app.post('/api/quotes/broadcast', publicWriteLimiter);
+app.post('/api/businesses/:id/comment', publicWriteLimiter);
+app.post('/api/newsletter/subscribe', publicWriteLimiter);
+
 // ----- CORS -----
 const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',')
@@ -91,8 +116,32 @@ app.use(cors({
   credentials: true,
 }));
 
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
+
+// Basic security headers (no extra dependency needed).
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (process.env.NODE_ENV === 'production') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+// Enforce HTTPS in production. Railway terminates TLS at its proxy and
+// passes the original scheme in X-Forwarded-Proto. /health is exempt so
+// internal health checks over plain HTTP keep working.
+if (process.env.NODE_ENV === 'production') {
+  app.use((req, res, next) => {
+    if (req.path === '/health' || req.secure) return next();
+    if (req.headers['x-forwarded-proto'] === 'http') {
+      return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+    }
+    next();
+  });
+}
 
 // Prevent caching of HTML files
 app.use((req, res, next) => {
@@ -108,7 +157,6 @@ app.use((req, res, next) => {
 const frontendPath = path.join(__dirname, '../frontend');
 console.log(`Serving static files from: ${frontendPath}`);
 app.use(express.static(frontendPath));
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // Health check
 app.get('/health', (req, res) => res.status(200).send('OK'));
@@ -145,6 +193,13 @@ routes.forEach(({ path: routePath, mount }) => {
   }
 });
 
+// Unknown API routes must return a JSON 404. Without this, the SPA fallback
+// below answered GET /api/<typo> with index.html and a 200, which the
+// frontend then failed to parse as JSON.
+app.use('/api', (req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
 // Fallback – SPA
 app.get('*', (req, res) => {
   res.sendFile(path.join(frontendPath, 'index.html'));
@@ -157,11 +212,28 @@ app.use((err, req, res, next) => {
   // actual reason with a proper 400, instead of a confusing generic 500 --
   // this is what's uploading a photo, so the person needs to know *why*
   // their file was rejected, not just that "something went wrong".
-  if (err && (err.name === 'MulterError' || /only images are allowed/i.test(err.message || ''))) {
+  // (The regex previously looked for "only images are allowed", which never
+  // matched upload.js's actual message "Only image files are allowed", so
+  // every rejected file still came back as a generic 500.)
+  if (err && (err.name === 'MulterError' || err.isUploadRejection)) {
     console.warn('File upload rejected:', err.message);
     return res.status(400).json({ error: err.message || 'Invalid file upload' });
   }
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request body too large' });
+  }
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ error: 'Invalid JSON body' });
+  }
+  if (err && err.message === 'Not allowed by CORS') {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  // Malformed UUID passed to a query (Postgres 22P02) -- a bad id, not a server fault.
+  if (err && err.code === '22P02') {
+    return res.status(400).json({ error: 'Invalid id' });
+  }
   console.error('Unhandled error in request:', err);
+  if (res.headersSent) return next(err);
   res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -170,6 +242,27 @@ const PORT = process.env.PORT || 5000;
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`✅ Server running on http://0.0.0.0:${PORT}`);
 });
+
+// ----- Subscription expiry -----
+// Nothing ever downgraded a provider whose paid month ran out: one approved
+// invoice meant Verified/Premium (badge, ranking, service limits) forever.
+// Downgrade expired paid tiers to basic once at startup and then hourly.
+// Profiles with no subscription_end (tier set manually by an admin) are left alone.
+async function expireSubscriptions() {
+  try {
+    const pool = require('./db/pool');
+    await pool.ready;
+    const result = await pool.query(
+      `UPDATE provider_profiles SET subscription_tier = 'basic'
+       WHERE subscription_tier <> 'basic' AND subscription_end IS NOT NULL AND subscription_end < CURRENT_DATE`
+    );
+    if (result.rowCount > 0) console.log(`⏳ Downgraded ${result.rowCount} expired subscription(s) to basic`);
+  } catch (err) {
+    console.error('Subscription expiry job failed:', err.message);
+  }
+}
+expireSubscriptions();
+setInterval(expireSubscriptions, 60 * 60 * 1000).unref();
 
 // Graceful shutdown
 // NOTE on the SIGTERM/'npm error signal SIGTERM' log you may see on Railway:

@@ -1,17 +1,38 @@
 const nodemailer = require('nodemailer');
 
 // ---------- Configure Transporter ----------
+// One shared, pooled transporter (previously a new SMTP connection was
+// opened for every single email).
+let transporter = null;
 function getTransporter() {
-  return nodemailer.createTransport({
-    host: 'smtp.gmail.com',
-    port: 587,
-    secure: false, // true for port 465, false for port 587
-    auth: {
-      user: process.env.SMTP_USER || 'localink.na@gmail.com',
-      pass: process.env.SMTP_PASS, // Your App Password here
-    },
-  });
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      pool: true,
+      host: process.env.SMTP_HOST || 'smtp.gmail.com',
+      port: parseInt(process.env.SMTP_PORT, 10) || 587,
+      secure: false, // true for port 465, false for port 587
+      auth: {
+        user: process.env.SMTP_USER,
+        pass: process.env.SMTP_PASS, // Gmail App Password
+      },
+    });
+  }
+  return transporter;
 }
+
+// User-supplied values (names, business names, emails) are interpolated into
+// HTML emails. Unescaped, a "business name" like <a href="...">Click to
+// verify</a> turned the admin notification into a phishing email.
+function esc(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const appUrl = () => process.env.FRONTEND_URL || 'https://your-domain.com';
 
 // ---------- Send Booking Notification ----------
 async function sendBookingNotification(providerEmail, clientName, serviceName, date) {
@@ -28,8 +49,8 @@ async function sendBookingNotification(providerEmail, clientName, serviceName, d
       subject: 'New Booking Request – LocalLink',
       html: `
         <h2>New Booking Request</h2>
-        <p><strong>${clientName}</strong> booked <strong>${serviceName}</strong> on <strong>${new Date(date).toLocaleString()}</strong>.</p>
-        <p><a href="${process.env.FRONTEND_URL || 'https://your-domain.com'}/dashboard.html">View in Dashboard</a></p>
+        <p><strong>${esc(clientName)}</strong> booked <strong>${esc(serviceName)}</strong> on <strong>${new Date(date).toLocaleString('en-NA', { timeZone: 'Africa/Windhoek' })}</strong>.</p>
+        <p><a href="${appUrl()}/dashboard.html">View in Dashboard</a></p>
         <br>
         <p>– The LocalLink Team</p>
       `,
@@ -50,8 +71,8 @@ async function sendPaymentConfirmationEmail(toEmail, fullName, tier) {
 
   const subject = `LocalLink – Subscription Activation (${tier})`;
   const html = `
-    <h2>Hello ${fullName || 'Valued Provider'},</h2>
-    <p>Your payment has been approved and your <strong>${tier}</strong> subscription is now active!</p>
+    <h2>Hello ${esc(fullName || 'Valued Provider')},</h2>
+    <p>Your payment has been approved and your <strong>${esc(tier)}</strong> subscription is now active!</p>
     <p>You can now enjoy all the benefits of your plan:</p>
     <ul>
       ${tier === 'verified' ? `
@@ -68,7 +89,7 @@ async function sendPaymentConfirmationEmail(toEmail, fullName, tier) {
       `}
     </ul>
     <p>Thank you for choosing LocalLink!</p>
-    <p>Visit your <a href="${process.env.FRONTEND_URL || 'https://your-domain.com'}/dashboard">dashboard</a> to manage your business.</p>
+    <p>Visit your <a href="${appUrl()}/dashboard.html">dashboard</a> to manage your business.</p>
     <br>
     <p>– The LocalLink Team</p>
     <p><small>LocalLink – Connecting communities, one service at a time.</small></p>
@@ -98,9 +119,9 @@ async function sendProviderWelcomeEmail(toEmail, fullName, businessName) {
 
   const subject = 'Welcome to LocalLink – Your Business is Now Listed!';
   const html = `
-    <h2>Hello ${fullName},</h2>
+    <h2>Hello ${esc(fullName)},</h2>
     <p>Welcome to <strong>LocalLink</strong> – Namibia's trusted local services marketplace!</p>
-    <p>Your business <strong>"${businessName}"</strong> has been successfully registered on our platform.</p>
+    <p>Your business <strong>"${esc(businessName)}"</strong> has been successfully registered on our platform.</p>
     <h3>What's Next?</h3>
     <ul>
       <li>✅ <strong>Complete your profile</strong> – Add your logo, cover image, and detailed services.</li>
@@ -109,7 +130,7 @@ async function sendProviderWelcomeEmail(toEmail, fullName, businessName) {
     </ul>
     <p><strong>Important:</strong> Your business is currently awaiting admin verification. This process typically takes 24-48 hours. You'll receive an email once your business is approved and visible to customers.</p>
     <p>Log in to your dashboard to get started:</p>
-    <p><a href="${process.env.FRONTEND_URL || 'https://your-domain.com'}/dashboard" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Dashboard</a></p>
+    <p><a href="${appUrl()}/dashboard.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Dashboard</a></p>
     <br>
     <p>Thank you for choosing LocalLink!</p>
     <p>– The LocalLink Team</p>
@@ -142,12 +163,12 @@ async function sendAdminNotification(adminEmail, providerName, businessName, pro
     <h2>New Provider Registered</h2>
     <p>A new provider has just registered on LocalLink:</p>
     <ul>
-      <li><strong>Business Name:</strong> ${businessName}</li>
-      <li><strong>Provider Name:</strong> ${providerName}</li>
-      <li><strong>Email:</strong> ${providerEmail}</li>
+      <li><strong>Business Name:</strong> ${esc(businessName)}</li>
+      <li><strong>Provider Name:</strong> ${esc(providerName)}</li>
+      <li><strong>Email:</strong> ${esc(providerEmail)}</li>
     </ul>
     <p>Log in to the admin panel to review and verify this provider:</p>
-    <p><a href="${process.env.FRONTEND_URL || 'https://your-domain.com'}/admin" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Admin Panel</a></p>
+    <p><a href="${appUrl()}/admin.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Admin Panel</a></p>
     <br>
     <p>– The LocalLink System</p>
   `;
@@ -168,6 +189,8 @@ async function sendAdminNotification(adminEmail, providerName, businessName, pro
 
 // ---------- Export ----------
 module.exports = {
+  getTransporter,
+  esc,
   sendBookingNotification,
   sendPaymentConfirmationEmail,
   sendProviderWelcomeEmail,

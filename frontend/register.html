@@ -110,7 +110,7 @@
         <div><input type="text" id="fullName" placeholder="Full Name" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
         <div><input type="email" id="email" placeholder="Email" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
         <div><input type="tel" id="phone" placeholder="Phone (optional)" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
-        <div><input type="password" id="password" placeholder="Password" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
+        <div><input type="password" id="password" placeholder="Password (min 8 characters)" required minlength="8" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
         <button type="submit" class="w-full btn-primary">Register</button>
       </form>
       <p class="text-center text-xs mt-6 text-[var(--foreground-muted)]">Already have an account? <a href="login.html" class="text-[var(--orange)] hover:underline">Login</a></p>

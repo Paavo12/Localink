@@ -2,14 +2,30 @@ const express = require('express');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
 const { sendPaymentConfirmationEmail } = require('../utils/email');
+const { deleteUserCascade } = require('../utils/delete-user');
+const { isUUID } = require('../utils/validate');
 
 const router = express.Router();
 
 // All admin routes require authentication and admin role
 router.use(authenticateToken, requireRole('admin'));
 
+// Reject malformed ids up front (Postgres would otherwise throw 22P02 -> 500).
+router.param('id', (req, res, next, id) => (isUUID(id) ? next() : res.status(400).json({ error: 'Invalid id' })));
+router.param('userId', (req, res, next, id) => (isUUID(id) ? next() : res.status(400).json({ error: 'Invalid id' })));
+
+// Optional ?limit=&offset= on list endpoints. Defaults are high enough to
+// keep current behaviour, but stop a single request from loading every row
+// in the table forever as data grows.
+function pageParams(req, def = 500, max = 2000) {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || def, 1), max);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  return { limit, offset };
+}
+
 // ---------- LIST ALL USERS ----------
 router.get('/users', async (req, res) => {
+  const { limit, offset } = pageParams(req);
   try {
     const result = await pool.query(`
       SELECT u.id, u.email, u.full_name, u.role, u.is_active, u.created_at,
@@ -17,7 +33,8 @@ router.get('/users', async (req, res) => {
       FROM users u
       LEFT JOIN provider_profiles p ON u.id = p.user_id
       ORDER BY u.created_at DESC
-    `);
+      LIMIT $1 OFFSET $2
+    `, [limit, offset]);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching users:', err);
@@ -25,7 +42,7 @@ router.get('/users', async (req, res) => {
   }
 });
 // Get pending verification documents
-router.get('/verifications/pending', authenticateToken, requireRole('admin'), async (req, res) => {
+router.get('/verifications/pending', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT v.*, u.email, u.full_name, p.business_name
@@ -37,12 +54,13 @@ router.get('/verifications/pending', authenticateToken, requireRole('admin'), as
     `);
     res.json(result.rows);
   } catch (err) {
+    console.error('Error fetching pending verification documents:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Approve verification
-router.put('/verifications/:id/approve', authenticateToken, requireRole('admin'), async (req, res) => {
+router.put('/verifications/:id/approve', async (req, res) => {
   const { id } = req.params;
   try {
     await pool.query(
@@ -53,12 +71,13 @@ router.put('/verifications/:id/approve', authenticateToken, requireRole('admin')
     );
     res.json({ message: 'Document approved' });
   } catch (err) {
+    console.error('Admin route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Reject verification
-router.put('/verifications/:id/reject', authenticateToken, requireRole('admin'), async (req, res) => {
+router.put('/verifications/:id/reject', async (req, res) => {
   const { id } = req.params;
   const { admin_notes } = req.body;
   try {
@@ -70,6 +89,7 @@ router.put('/verifications/:id/reject', authenticateToken, requireRole('admin'),
     );
     res.json({ message: 'Document rejected' });
   } catch (err) {
+    console.error('Admin route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
@@ -77,6 +97,9 @@ router.put('/verifications/:id/reject', authenticateToken, requireRole('admin'),
 // ---------- DEACTIVATE USER ----------
 router.put('/users/:id/deactivate', async (req, res) => {
   const { id } = req.params;
+  if (id === req.user.id) {
+    return res.status(400).json({ error: 'You cannot deactivate your own account' });
+  }
   try {
     await pool.query('UPDATE users SET is_active = false WHERE id = $1', [id]);
     res.json({ message: 'User deactivated' });
@@ -99,41 +122,40 @@ router.put('/users/:id/reactivate', async (req, res) => {
 });
 
 // ---------- PERMANENTLY DELETE USER (CASCADE) ----------
+// Previously this ran BEGIN/DELETE.../COMMIT through pool.query(), which
+// sends each statement on whichever pooled connection is free -- so there
+// was no real transaction. A failure halfway (e.g. a foreign key from
+// disputes or messages) left the user half-deleted, and the stray BEGIN
+// could leave a pooled connection stuck inside an open transaction.
 router.delete('/users/:id', async (req, res) => {
   const { id } = req.params;
-  
+  if (id === req.user.id) {
+    return res.status(400).json({ error: 'You cannot delete your own account' });
+  }
+
+  const client = await pool.connect();
   try {
-    const adminCheck = await pool.query('SELECT COUNT(*) FROM users WHERE role = $1 AND is_active = true', ['admin']);
-    if (parseInt(adminCheck.rows[0].count) === 1) {
-      const user = await pool.query('SELECT role FROM users WHERE id = $1', [id]);
-      if (user.rows[0]?.role === 'admin') {
+    const user = await client.query('SELECT role FROM users WHERE id = $1', [id]);
+    if (user.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    if (user.rows[0].role === 'admin') {
+      const adminCheck = await client.query('SELECT COUNT(*) FROM users WHERE role = $1 AND is_active = true', ['admin']);
+      if (parseInt(adminCheck.rows[0].count, 10) <= 1) {
         return res.status(400).json({ error: 'Cannot delete the only admin account' });
       }
     }
 
-    const provider = await pool.query('SELECT user_id FROM provider_profiles WHERE user_id = $1', [id]);
-    if (provider.rows.length === 0) {
-      await pool.query('DELETE FROM users WHERE id = $1', [id]);
-      return res.json({ message: 'User deleted successfully' });
-    }
-
-    await pool.query('BEGIN');
-    await pool.query('DELETE FROM appointments WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM quote_requests WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM reviews WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM anonymous_comments WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM profile_views WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM portfolio_items WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM services WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM business_hours WHERE provider_id = $1', [id]);
-    await pool.query('DELETE FROM provider_profiles WHERE user_id = $1', [id]);
-    await pool.query('DELETE FROM users WHERE id = $1', [id]);
-    await pool.query('COMMIT');
+    await client.query('BEGIN');
+    await deleteUserCascade(client, id);
+    await client.query('COMMIT');
     res.json({ message: 'User and all associated data permanently deleted' });
   } catch (err) {
-    await pool.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Error deleting user:', err);
     res.status(500).json({ error: 'Server error' });
+  } finally {
+    client.release();
   }
 });
 
@@ -157,10 +179,12 @@ router.get('/providers/subscriptions', async (req, res) => {
 router.get('/pending-verifications', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT p.*, u.email, u.full_name 
+      SELECT p.*, u.email, u.full_name
       FROM provider_profiles p
       JOIN users u ON p.user_id = u.id
       WHERE p.is_verified = false AND p.business_name IS NOT NULL
+      ORDER BY p.created_at ASC
+      LIMIT 500
     `);
     res.json(result.rows);
   } catch (err) {
@@ -196,9 +220,11 @@ router.delete('/reject-provider/:userId', async (req, res) => {
 // ---------- ADMIN STATS ----------
 router.get('/stats', async (req, res) => {
   try {
-    const totalProviders = await pool.query('SELECT COUNT(*) FROM provider_profiles');
-    const totalBookings = await pool.query('SELECT COUNT(*) FROM appointments');
-    const totalUsers = await pool.query('SELECT COUNT(*) FROM users WHERE role = $1', ['client']);
+    const [totalProviders, totalBookings, totalUsers] = await Promise.all([
+      pool.query('SELECT COUNT(*) FROM provider_profiles'),
+      pool.query('SELECT COUNT(*) FROM appointments'),
+      pool.query('SELECT COUNT(*) FROM users WHERE role = $1', ['client']),
+    ]);
     // Real money actually collected this calendar month, from approved
     // subscription payments -- previously this guessed at revenue by
     // counting every provider currently marked verified/premium and
@@ -282,6 +308,7 @@ router.get('/activity-feed', async (req, res) => {
 
 // ---------- BOOKING OVERVIEW ----------
 router.get('/bookings', async (req, res) => {
+  const { limit, offset } = pageParams(req);
   try {
     const result = await pool.query(`
       SELECT 
@@ -295,7 +322,8 @@ router.get('/bookings', async (req, res) => {
       JOIN users u_provider ON p.user_id = u_provider.id
       LEFT JOIN services s ON a.service_id = s.id
       ORDER BY a.created_at DESC
-    `);
+      LIMIT $1 OFFSET $2
+    `, [limit, offset]);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching bookings:', err);
@@ -411,6 +439,12 @@ router.get('/provider/:userId', async (req, res) => {
 router.put('/provider/:userId', async (req, res) => {
   const { userId } = req.params;
   const { business_name, description, category, address, lat, lng, whatsapp_number, is_verified, subscription_tier } = req.body;
+  if (subscription_tier != null && !['basic', 'verified', 'premium'].includes(subscription_tier)) {
+    return res.status(400).json({ error: 'Invalid subscription tier' });
+  }
+  if (is_verified != null && typeof is_verified !== 'boolean') {
+    return res.status(400).json({ error: 'is_verified must be true or false' });
+  }
 
   try {
     const check = await pool.query('SELECT user_id FROM provider_profiles WHERE user_id = $1', [userId]);
@@ -459,7 +493,7 @@ router.get('/client/:userId', async (req, res) => {
 
 // ========== ADMIN PAYMENT TRACKING (who has paid) ==========
 
-router.get('/payments', authenticateToken, requireRole('admin'), async (req, res) => {
+router.get('/payments', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT sp.id, sp.user_id, sp.invoice_id, sp.amount, sp.tier, sp.expiry_date, 
@@ -493,14 +527,16 @@ router.get('/payments', authenticateToken, requireRole('admin'), async (req, res
 
 // ========== ADMIN INVOICE MANAGEMENT ==========
 
-router.get('/invoices', authenticateToken, requireRole('admin'), async (req, res) => {
+router.get('/invoices', async (req, res) => {
+  const { limit, offset } = pageParams(req);
   try {
     const result = await pool.query(`
       SELECT pr.*, u.email, u.full_name
       FROM payment_requests pr
       JOIN users u ON pr.user_id = u.id
       ORDER BY pr.created_at DESC
-    `);
+      LIMIT $1 OFFSET $2
+    `, [limit, offset]);
     res.json(result.rows);
   } catch (err) {
     console.error('Error fetching invoices:', err);
@@ -508,7 +544,11 @@ router.get('/invoices', authenticateToken, requireRole('admin'), async (req, res
   }
 });
 
-router.put('/invoices/:id/approve', authenticateToken, requireRole('admin'), async (req, res) => {
+// This is the approval endpoint the admin panel actually calls. It used to
+// skip recording the payment in subscription_payments (only an unused copy
+// of this route in payments.js did), so Monthly Revenue and the revenue
+// chart -- which read subscription_payments -- never counted any approval.
+router.put('/invoices/:id/approve', async (req, res) => {
   const { id } = req.params;
   const { adminNotes } = req.body;
 
@@ -516,8 +556,10 @@ router.put('/invoices/:id/approve', authenticateToken, requireRole('admin'), asy
   try {
     await client.query('BEGIN');
 
+    // FOR UPDATE: two admins clicking Approve at once can't both pass the
+    // "already approved" check and double-record the payment.
     const invoiceResult = await client.query(
-      `SELECT user_id, tier, status FROM payment_requests WHERE id = $1`,
+      `SELECT user_id, tier, amount, status FROM payment_requests WHERE id = $1 FOR UPDATE`,
       [id]
     );
     if (invoiceResult.rows.length === 0) {
@@ -535,13 +577,27 @@ router.put('/invoices/:id/approve', authenticateToken, requireRole('admin'), asy
       [adminNotes || null, id]
     );
 
-    const endDate = new Date();
+    // Renewing early extends from the current end date instead of
+    // discarding the days the provider already paid for.
+    const profileRes = await client.query(
+      'SELECT subscription_end FROM provider_profiles WHERE user_id = $1',
+      [invoice.user_id]
+    );
+    const currentEnd = profileRes.rows[0]?.subscription_end ? new Date(profileRes.rows[0].subscription_end) : null;
+    const endDate = currentEnd && currentEnd > new Date() ? currentEnd : new Date();
     endDate.setMonth(endDate.getMonth() + 1);
+
     await client.query(
-      `UPDATE provider_profiles 
-       SET subscription_tier = $1, subscription_end = $2 
+      `UPDATE provider_profiles
+       SET subscription_tier = $1, subscription_end = $2
        WHERE user_id = $3`,
       [invoice.tier, endDate, invoice.user_id]
+    );
+
+    await client.query(
+      `INSERT INTO subscription_payments (user_id, invoice_id, amount, tier, expiry_date, status)
+       VALUES ($1, $2, $3, $4, $5, 'active')`,
+      [invoice.user_id, id, invoice.amount, invoice.tier, endDate]
     );
 
     const userResult = await client.query(
@@ -552,15 +608,14 @@ router.put('/invoices/:id/approve', authenticateToken, requireRole('admin'), asy
 
     await client.query('COMMIT');
 
-    try {
-      await sendPaymentConfirmationEmail(user.email, user.full_name, invoice.tier);
-    } catch (emailErr) {
-      console.error('Email sending failed:', emailErr);
+    if (user) {
+      sendPaymentConfirmationEmail(user.email, user.full_name, invoice.tier)
+        .catch((emailErr) => console.error('Email sending failed:', emailErr));
     }
 
     res.json({ message: 'Invoice approved and subscription activated' });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error('Error approving invoice:', err);
     res.status(500).json({ error: 'Server error' });
   } finally {
@@ -568,17 +623,18 @@ router.put('/invoices/:id/approve', authenticateToken, requireRole('admin'), asy
   }
 });
 
-router.put('/invoices/:id/reject', authenticateToken, requireRole('admin'), async (req, res) => {
+router.put('/invoices/:id/reject', async (req, res) => {
   const { id } = req.params;
   const { adminNotes } = req.body;
 
   try {
     const result = await pool.query(
-      `UPDATE payment_requests SET status = 'rejected', admin_notes = $1, updated_at = NOW() WHERE id = $2 RETURNING status`,
+      `UPDATE payment_requests SET status = 'rejected', admin_notes = $1, updated_at = NOW()
+       WHERE id = $2 AND status <> 'approved' RETURNING status`,
       [adminNotes || null, id]
     );
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'Invoice not found' });
+      return res.status(404).json({ error: 'Invoice not found or already approved' });
     }
     res.json({ message: 'Invoice rejected' });
   } catch (err) {
@@ -586,22 +642,14 @@ router.put('/invoices/:id/reject', authenticateToken, requireRole('admin'), asyn
     res.status(500).json({ error: 'Server error' });
   }
 });
-// Trigger background check for provider
-router.post('/background-check/:userId', authenticateToken, requireRole('admin'), async (req, res) => {
-  const { userId } = req.params;
-  const { runBackgroundCheck } = require('../utils/background-check');
-  try {
-    const result = await runBackgroundCheck(userId);
-    res.json({ message: 'Background check completed', result });
-  } catch (err) {
-    res.status(500).json({ error: 'Background check failed' });
-  }
-});
 // Bulk approve providers
-router.post('/providers/bulk-approve', authenticateToken, requireRole('admin'), async (req, res) => {
+router.post('/providers/bulk-approve', async (req, res) => {
   const { userIds } = req.body;
   if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
     return res.status(400).json({ error: 'No user IDs provided' });
+  }
+  if (userIds.length > 500 || !userIds.every(isUUID)) {
+    return res.status(400).json({ error: 'Invalid user IDs' });
   }
   try {
     await pool.query(
@@ -612,15 +660,19 @@ router.post('/providers/bulk-approve', authenticateToken, requireRole('admin'), 
     );
     res.json({ message: `${userIds.length} providers approved` });
   } catch (err) {
+    console.error('Admin route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Bulk reject providers (removes pending/unverified provider profiles awaiting approval)
-router.delete('/providers/bulk-reject', authenticateToken, requireRole('admin'), async (req, res) => {
+router.delete('/providers/bulk-reject', async (req, res) => {
   const { userIds } = req.body;
   if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
     return res.status(400).json({ error: 'No user IDs provided' });
+  }
+  if (userIds.length > 500 || !userIds.every(isUUID)) {
+    return res.status(400).json({ error: 'Invalid user IDs' });
   }
   try {
     const result = await pool.query(
@@ -629,15 +681,19 @@ router.delete('/providers/bulk-reject', authenticateToken, requireRole('admin'),
     );
     res.json({ message: `${result.rows.length} providers rejected` });
   } catch (err) {
+    console.error('Admin route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
 
 // Bulk delete providers
-router.delete('/providers/bulk', authenticateToken, requireRole('admin'), async (req, res) => {
+router.delete('/providers/bulk', async (req, res) => {
   const { userIds } = req.body;
   if (!userIds || !Array.isArray(userIds) || userIds.length === 0) {
     return res.status(400).json({ error: 'No user IDs provided' });
+  }
+  if (userIds.length > 500 || !userIds.every(isUUID)) {
+    return res.status(400).json({ error: 'Invalid user IDs' });
   }
   try {
     await pool.query(
@@ -646,6 +702,7 @@ router.delete('/providers/bulk', authenticateToken, requireRole('admin'), async 
     );
     res.json({ message: `${userIds.length} providers deleted` });
   } catch (err) {
+    console.error('Admin route error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });
