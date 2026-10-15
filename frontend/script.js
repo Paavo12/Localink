@@ -3025,33 +3025,6 @@ window.deletePortfolioItem = async (id) => {
   }
 };
 
-// ========== TESTIMONIALS ==========
-async function loadTestimonials() {
-  const container = document.getElementById('testimonialsGrid');
-  if (!container) return;
-  try {
-    const res = await fetch('/api/reviews/top');
-    if (!res.ok) throw new Error();
-    const reviews = await res.json();
-    if (reviews.length === 0) {
-      container.innerHTML = '<div class="col-span-3 text-center text-[var(--foreground-muted)]">No reviews yet.</div>';
-      return;
-    }
-    container.innerHTML = reviews.map(r => `
-      <div class="bg-[var(--card-bg)] p-6 rounded-2xl border border-[var(--border)] shadow-sm">
-        <div class="flex items-center gap-1 text-[var(--orange)] mb-2">
-          ${'★'.repeat(Math.round(r.rating))}${'☆'.repeat(5 - Math.round(r.rating))}
-        </div>
-        <p class="text-sm text-[var(--foreground-secondary)] italic">“${escapeHtml(r.comment || '')}”</p>
-        <p class="mt-3 text-sm font-bold text-[var(--foreground)]">— ${escapeHtml(r.full_name)}</p>
-        <p class="text-xs text-[var(--foreground-muted)]">${escapeHtml(r.business_name)}</p>
-      </div>
-    `).join('');
-  } catch (err) {
-    container.innerHTML = '<div class="col-span-3 text-center text-red-500">Could not load testimonials.</div>';
-  }
-}
-
 // ========== PAGE ROUTER ==========
 document.addEventListener('DOMContentLoaded', async () => {
   initTheme();
@@ -3076,7 +3049,6 @@ document.addEventListener('DOMContentLoaded', async () => {
   else if (path.includes('business.html')) initBusinessPage();
   else if (path.includes('dashboard.html')) initDashboard();
   else if (path === '/' || path.includes('index.html')) {
-    loadTestimonials();
     loadFeaturedProviders();
     loadTopRated();
     loadBanners();

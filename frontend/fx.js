@@ -174,7 +174,7 @@
 
   // ---------- Card spotlight + tilt ----------
   // Delegated, so cards rendered later from API data (business cards,
-  // testimonials) get the effect too. Spotlight: a soft light that follows
+  // provider reviews) get the effect too. Spotlight: a soft light that follows
   // the cursor across any card. Tilt: a gentle 3D lean, homepage cards only.
   const CARD_SELECTOR = '.bg-\\[var\\(--card-bg\\)\\]';
   function initCardEffects() {

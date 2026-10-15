@@ -67,24 +67,6 @@ router.get('/business/:providerId', async (req, res) => {
     res.status(500).json({ error: 'Server error' });
   }
 });
-// Get top 3 reviews across all providers
-router.get('/top', async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT r.*, u.full_name, p.business_name 
-      FROM reviews r
-      JOIN users u ON r.client_id = u.id
-      JOIN provider_profiles p ON r.provider_id = p.user_id
-      WHERE r.is_anonymous = false
-      ORDER BY r.rating DESC, r.created_at DESC
-      LIMIT 3
-    `);
-    res.json(result.rows);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
 
 // Get reviews for the logged-in provider (includes reviews without a
 // response yet, so the dashboard can show what still needs a reply)
