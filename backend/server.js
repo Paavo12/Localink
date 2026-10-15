@@ -202,9 +202,41 @@ app.use('/api', (req, res) => {
   res.status(404).json({ error: 'Not found' });
 });
 
-// Fallback – SPA
-app.get('*', (req, res) => {
-  res.sendFile(path.join(frontendPath, 'index.html'));
+// robots.txt / sitemap.xml, built from the request's own origin so they're
+// correct on the Railway URL and on a custom domain without extra config.
+const PUBLIC_PAGES = [
+  'index.html', 'search.html', 'accommodation.html', 'pricing.html', 'about.html',
+  'how-it-works.html', 'contact.html', 'register-provider.html', 'terms.html', 'privacy.html',
+];
+const siteOrigin = (req) => (process.env.FRONTEND_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+
+app.get('/robots.txt', (req, res) => {
+  res.type('text/plain').send([
+    'User-agent: *',
+    'Disallow: /api/',
+    ...['admin', 'dashboard', 'checkout', 'messages', 'my-bookings', 'my-invoices', 'reset-password']
+      .map((page) => `Disallow: /${page}.html`),
+    `Sitemap: ${siteOrigin(req)}/sitemap.xml`,
+  ].join('\n') + '\n');
+});
+
+app.get('/sitemap.xml', (req, res) => {
+  const origin = siteOrigin(req);
+  const urls = PUBLIC_PAGES.map((page) =>
+    `  <url><loc>${origin}/${page === 'index.html' ? '' : page}</loc></url>`);
+  res.type('application/xml').send([
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...urls,
+    '</urlset>',
+  ].join('\n') + '\n');
+});
+
+// Unknown pages get a real 404 page. The old SPA-style fallback answered
+// every mistyped URL with the homepage and a 200, so broken links were
+// invisible and search engines indexed duplicates of the homepage.
+app.use((req, res) => {
+  res.status(404).sendFile(path.join(frontendPath, '404.html'));
 });
 
 // Global error handler

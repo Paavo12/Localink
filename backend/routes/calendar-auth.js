@@ -4,7 +4,11 @@ const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
 const { getAuthUrl, getTokensFromCode, verifyState } = require('../utils/google-calendar');
 
-const frontendUrl = () => process.env.FRONTEND_URL || 'http://localhost:5000';
+// Google redirects the browser to this same server, so a missing
+// FRONTEND_URL (as on Railway) must not fall back to localhost -- that sent
+// providers to a dead page after connecting. An empty base makes the
+// redirect relative to the site they're already on.
+const frontendUrl = () => (process.env.FRONTEND_URL || '').replace(/\/+$/, '');
 
 // Step 1: User clicks "Connect Calendar" – redirect to Google
 router.get('/connect', authenticateToken, requireRole('provider'), (req, res) => {
