@@ -588,3 +588,99 @@ header button:active, header a[aria-label]:active {
     animation: none;
   }
 }
+/* ========== GLASS THEME (homepage: <body class="glassy">) ==========
+   Frosted surfaces only read as glass when there is colour behind them,
+   so the page gets a soft, fixed wash of the brand navy/green/gold for the
+   translucent cards, stats panel, menus and header to blur. Scoped to
+   .glassy so dashboard/admin pages keep their solid, dense surfaces. */
+body.glassy::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(40rem 30rem at 8% 18%, rgba(63, 156, 23, 0.16), transparent 70%),
+    radial-gradient(36rem 28rem at 92% 40%, rgba(6, 53, 119, 0.16), transparent 70%),
+    radial-gradient(32rem 26rem at 30% 92%, rgba(253, 185, 2, 0.14), transparent 70%),
+    var(--background);
+}
+.dark body.glassy::before {
+  background:
+    radial-gradient(40rem 30rem at 8% 18%, rgba(63, 156, 23, 0.14), transparent 70%),
+    radial-gradient(36rem 28rem at 92% 40%, rgba(10, 74, 158, 0.28), transparent 70%),
+    radial-gradient(32rem 26rem at 30% 92%, rgba(253, 185, 2, 0.08), transparent 70%),
+    var(--background);
+}
+
+/* Let the wash show through the plain page sections */
+body.glassy main > section.bg-\[var\(--background\)\] {
+  background-color: transparent;
+}
+
+/* Frosted cards, stats panel and pill buttons */
+body.glassy .bg-\[var\(--card-bg\)\],
+body.glassy .glass-panel {
+  background-color: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 8px 32px -12px rgba(6, 53, 119, 0.18);
+}
+body.glassy .glass-panel {
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+.dark body.glassy .bg-\[var\(--card-bg\)\],
+.dark body.glassy .glass-panel {
+  background-color: rgba(26, 35, 50, 0.55);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 32px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Hero: brighter, blurred orbs give the search card something to frost */
+body.glassy .hero-orbs {
+  opacity: 0.55;
+  filter: blur(70px);
+}
+body.glassy #heroSearchForm {
+  background-color: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 20px 50px -12px rgba(0, 0, 0, 0.35);
+}
+.dark body.glassy #heroSearchForm {
+  background-color: rgba(26, 35, 50, 0.6);
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 20px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+/* Header and dropdowns */
+body.glassy header.scrolled {
+  background-color: rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.6);
+}
+.dark body.glassy header.scrolled {
+  background-color: rgba(15, 23, 41, 0.6);
+  border-bottom-color: rgba(255, 255, 255, 0.06);
+}
+body.glassy #servicesDropdownMenu,
+body.glassy #userDropdownMenu,
+body.glassy #mobileMenu {
+  background-color: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+.dark body.glassy #servicesDropdownMenu,
+.dark body.glassy #userDropdownMenu,
+.dark body.glassy #mobileMenu {
+  background-color: rgba(26, 35, 50, 0.75);
+}
+
+/* Browsers without backdrop-filter: fall back to near-solid surfaces so
+   text never sits on a see-through card. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  body.glassy .bg-\[var\(--card-bg\)\],
+  body.glassy .glass-panel,
+  body.glassy #heroSearchForm { background-color: var(--card-bg); }
+}

@@ -32,10 +32,17 @@ function esc(value) {
     .replace(/'/g, '&#39;');
 }
 
-const appUrl = () => process.env.FRONTEND_URL || 'https://your-domain.com';
+// FRONTEND_URL isn't set on Railway, so the old 'https://your-domain.com'
+// fallback sent users to a site that doesn't exist ("Go to Dashboard" was
+// dead). Callers now pass the request's own origin (baseUrlFrom(req)), the
+// same pattern the password-reset and newsletter links use.
+function baseUrlFrom(req) {
+  return process.env.FRONTEND_URL || `${req.protocol}://${req.get('host')}`;
+}
+const appUrl = (baseUrl) => (baseUrl || process.env.FRONTEND_URL || '').replace(/\/+$/, '');
 
 // ---------- Send Booking Notification ----------
-async function sendBookingNotification(providerEmail, clientName, serviceName, date) {
+async function sendBookingNotification(providerEmail, clientName, serviceName, date, baseUrl) {
   if (!providerEmail) return;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log('⚠️ Email not sent: SMTP credentials missing in .env');
@@ -50,7 +57,7 @@ async function sendBookingNotification(providerEmail, clientName, serviceName, d
       html: `
         <h2>New Booking Request</h2>
         <p><strong>${esc(clientName)}</strong> booked <strong>${esc(serviceName)}</strong> on <strong>${new Date(date).toLocaleString('en-NA', { timeZone: 'Africa/Windhoek' })}</strong>.</p>
-        <p><a href="${appUrl()}/dashboard.html">View in Dashboard</a></p>
+        <p><a href="${appUrl(baseUrl)}/dashboard.html">View in Dashboard</a></p>
         <br>
         <p>– The LocalLink Team</p>
       `,
@@ -62,7 +69,7 @@ async function sendBookingNotification(providerEmail, clientName, serviceName, d
 }
 
 // ---------- Send Payment Confirmation ----------
-async function sendPaymentConfirmationEmail(toEmail, fullName, tier) {
+async function sendPaymentConfirmationEmail(toEmail, fullName, tier, baseUrl) {
   if (!toEmail) return;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log('⚠️ Email not sent: SMTP credentials missing');
@@ -89,7 +96,7 @@ async function sendPaymentConfirmationEmail(toEmail, fullName, tier) {
       `}
     </ul>
     <p>Thank you for choosing LocalLink!</p>
-    <p>Visit your <a href="${appUrl()}/dashboard.html">dashboard</a> to manage your business.</p>
+    <p>Visit your <a href="${appUrl(baseUrl)}/dashboard.html">dashboard</a> to manage your business.</p>
     <br>
     <p>– The LocalLink Team</p>
     <p><small>LocalLink – Connecting communities, one service at a time.</small></p>
@@ -110,7 +117,7 @@ async function sendPaymentConfirmationEmail(toEmail, fullName, tier) {
 }
 
 // ---------- Send Provider Welcome Email ----------
-async function sendProviderWelcomeEmail(toEmail, fullName, businessName) {
+async function sendProviderWelcomeEmail(toEmail, fullName, businessName, baseUrl) {
   if (!toEmail) return;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log('⚠️ Email not sent: SMTP credentials missing');
@@ -130,7 +137,7 @@ async function sendProviderWelcomeEmail(toEmail, fullName, businessName) {
     </ul>
     <p><strong>Important:</strong> Your business is currently awaiting admin verification. This process typically takes 24-48 hours. You'll receive an email once your business is approved and visible to customers.</p>
     <p>Log in to your dashboard to get started:</p>
-    <p><a href="${appUrl()}/dashboard.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Dashboard</a></p>
+    <p><a href="${appUrl(baseUrl)}/dashboard.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Dashboard</a></p>
     <br>
     <p>Thank you for choosing LocalLink!</p>
     <p>– The LocalLink Team</p>
@@ -151,7 +158,7 @@ async function sendProviderWelcomeEmail(toEmail, fullName, businessName) {
 }
 
 // ---------- Send Admin Notification ----------
-async function sendAdminNotification(adminEmail, providerName, businessName, providerEmail) {
+async function sendAdminNotification(adminEmail, providerName, businessName, providerEmail, baseUrl) {
   if (!adminEmail) return;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log('⚠️ Email not sent: SMTP credentials missing');
@@ -168,7 +175,7 @@ async function sendAdminNotification(adminEmail, providerName, businessName, pro
       <li><strong>Email:</strong> ${esc(providerEmail)}</li>
     </ul>
     <p>Log in to the admin panel to review and verify this provider:</p>
-    <p><a href="${appUrl()}/admin.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Admin Panel</a></p>
+    <p><a href="${appUrl(baseUrl)}/admin.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Go to Admin Panel</a></p>
     <br>
     <p>– The LocalLink System</p>
   `;
@@ -220,6 +227,7 @@ async function sendPasswordResetEmail(toEmail, fullName, resetUrl) {
 module.exports = {
   getTransporter,
   esc,
+  baseUrlFrom,
   sendBookingNotification,
   sendPaymentConfirmationEmail,
   sendProviderWelcomeEmail,

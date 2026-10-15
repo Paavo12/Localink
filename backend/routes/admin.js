@@ -1,7 +1,7 @@
 const express = require('express');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
-const { sendPaymentConfirmationEmail } = require('../utils/email');
+const { sendPaymentConfirmationEmail, baseUrlFrom } = require('../utils/email');
 const { deleteUserCascade } = require('../utils/delete-user');
 const { isUUID } = require('../utils/validate');
 
@@ -609,7 +609,7 @@ router.put('/invoices/:id/approve', async (req, res) => {
     await client.query('COMMIT');
 
     if (user) {
-      sendPaymentConfirmationEmail(user.email, user.full_name, invoice.tier)
+      sendPaymentConfirmationEmail(user.email, user.full_name, invoice.tier, baseUrlFrom(req))
         .catch((emailErr) => console.error('Email sending failed:', emailErr));
     }
 

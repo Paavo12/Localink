@@ -1,7 +1,7 @@
 const express = require('express');
 const { authenticateToken } = require('../middleware/auth');
 const pool = require('../db/pool');
-const { sendBookingNotification } = require('../utils/email');
+const { sendBookingNotification, baseUrlFrom } = require('../utils/email');
 const { body, validationResult } = require('express-validator');
 const { sendPushNotification } = require('../utils/notifications');
 const { createCalendarEvent, getUserCalendarTokens, cancelBookingCalendarEvent } = require('../utils/google-calendar');
@@ -169,7 +169,7 @@ router.post('/', authenticateToken, bookingValidation, async (req, res) => {
     );
     if (providerUser.rows.length > 0) {
       const { email: providerEmail, business_name: businessName, address } = providerUser.rows[0];
-      sendBookingNotification(providerEmail, clientName, serviceName, booking.start_time).catch(err => console.error('Email error:', err));
+      sendBookingNotification(providerEmail, clientName, serviceName, booking.start_time, baseUrlFrom(req)).catch(err => console.error('Email error:', err));
 
       // Sync to provider's Google Calendar, if connected
       const calendarEventId = await createCalendarEventForBooking(

@@ -36,7 +36,7 @@
     }
   </style>
 </head>
-<body class="font-body antialiased bg-[var(--background)] text-[var(--foreground)]">
+<body class="glassy font-body antialiased bg-[var(--background)] text-[var(--foreground)]">
 
   <!-- ============ NAVBAR (unchanged) ============ -->
   <header class="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-transparent">
@@ -134,7 +134,7 @@
     <section class="relative pt-28 pb-16 md:pb-24 bg-[var(--navy)] overflow-hidden">
       <!-- Quiet texture, not a gradient wash: a few large, soft circles anchored
            to the brand green/gold, well below the text in contrast. -->
-      <div class="absolute inset-0 pointer-events-none opacity-[0.07]">
+      <div class="hero-orbs absolute inset-0 pointer-events-none opacity-[0.07]">
         <div class="absolute -top-24 -right-24 w-[28rem] h-[28rem] rounded-full bg-[var(--orange)]"></div>
         <div class="absolute bottom-0 left-[-10%] w-80 h-80 rounded-full bg-[var(--gold)]"></div>
       </div>
@@ -236,14 +236,13 @@
       </div>
     </section>
 
-    <!-- STATS BAR -->
+    <!-- STATS BAR: only real, live numbers. "5,000+ monthly searches" and
+         "3+ cities covered" were hard-coded placeholders, not measured. -->
     <section class="py-12 border-b border-[var(--border)] bg-[var(--background)]" data-reveal>
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-          <div><div id="providerCount" class="font-display text-3xl font-bold text-[var(--foreground)]">Loading...</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Verified providers</div></div>
+      <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="glass-panel grid grid-cols-2 gap-8 text-center rounded-2xl py-6 px-4">
+          <div><div id="providerCount" class="font-display text-3xl font-bold text-[var(--foreground)]">&ndash;</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Verified providers</div></div>
           <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">12</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Service categories</div></div>
-          <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">5,000+</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Monthly searches</div></div>
-          <div><div class="font-display text-3xl font-bold text-[var(--foreground)]">3+</div><div class="text-sm text-[var(--foreground-muted)] mt-0.5">Cities covered</div></div>
         </div>
       </div>
     </section>
@@ -530,30 +529,19 @@
       }
       // ===== FETCH PROVIDER COUNT =====
 async function loadProviderCount() {
+  // /api/businesses/count counts exactly what search shows: active accounts
+  // whose listing an admin has verified. The old fallback counted a list
+  // capped at 100, and errors showed "0" -- both could misstate the number,
+  // so on failure we now leave the dash rather than show a wrong figure.
+  const countEl = document.getElementById('providerCount');
+  if (!countEl) return;
   try {
-    // Use the public /api/businesses/count endpoint
-    const res = await fetch('/api/businesses/count');
-    if (res.ok) {
-      const data = await res.json();
-      const countEl = document.getElementById('providerCount');
-      if (countEl) {
-        countEl.textContent = data.total || 0;
-      }
-    } else {
-      // Fallback: count from businesses list
-      const fallbackRes = await fetch('/api/businesses?limit=100');
-      if (fallbackRes.ok) {
-        const businesses = await fallbackRes.json();
-        const countEl = document.getElementById('providerCount');
-        if (countEl) {
-          countEl.textContent = businesses.length || '0';
-        }
-      }
-    }
+    const res = await fetch('/api/businesses/count', { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (Number.isFinite(data.total)) countEl.textContent = data.total.toLocaleString('en-NA');
   } catch (err) {
     console.error('Failed to load provider count:', err);
-    const countEl = document.getElementById('providerCount');
-    if (countEl) countEl.textContent = '0';
   }
 }
 

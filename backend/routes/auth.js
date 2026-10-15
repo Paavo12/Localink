@@ -6,7 +6,7 @@ const { body, validationResult } = require('express-validator');
 const validator = require('validator');
 const pool = require('../db/pool');
 const { authenticateToken } = require('../middleware/auth');
-const { sendProviderWelcomeEmail, sendAdminNotification, sendPasswordResetEmail } = require('../utils/email');
+const { sendProviderWelcomeEmail, sendAdminNotification, sendPasswordResetEmail, baseUrlFrom } = require('../utils/email');
 
 const router = express.Router();
 
@@ -148,9 +148,9 @@ router.post('/register-provider', [
     // open transaction: a welcome email could go out for a registration that
     // then rolled back, and the transaction stayed open for the whole SMTP
     // round-trip. Fire-and-forget; both helpers log their own errors.
-    sendProviderWelcomeEmail(email, full_name, business_name).catch(() => {});
+    sendProviderWelcomeEmail(email, full_name, business_name, baseUrlFrom(req)).catch(() => {});
     pool.query('SELECT email FROM users WHERE role = $1 AND is_active = true LIMIT 1', ['admin'])
-      .then((r) => r.rows[0] && sendAdminNotification(r.rows[0].email, full_name, business_name, email))
+      .then((r) => r.rows[0] && sendAdminNotification(r.rows[0].email, full_name, business_name, email, baseUrlFrom(req)))
       .catch((e) => console.error('Admin notification failed:', e.message));
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
