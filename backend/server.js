@@ -79,6 +79,8 @@ app.use('/api/auth/register', authLimiter);
 app.use('/api/auth/register-provider', authLimiter);
 app.use('/api/auth/forgot-password', authLimiter);
 app.use('/api/auth/reset-password', authLimiter);
+app.use('/api/auth/verify-email', authLimiter);
+app.use('/api/auth/resend-verification', authLimiter);
 
 // Public, unauthenticated write endpoints (quote requests fan out to every
 // provider in a category; anonymous comments and newsletter sign-ups need
@@ -96,6 +98,21 @@ app.post('/api/quotes', publicWriteLimiter);
 app.post('/api/quotes/broadcast', publicWriteLimiter);
 app.post('/api/businesses/:id/comment', publicWriteLimiter);
 app.post('/api/newsletter/subscribe', publicWriteLimiter);
+
+// Visit check-ins. Looser than publicWriteLimiter: many customers of one
+// business can share its Wi-Fi (one IP), but one IP claiming dozens of
+// check-ins in 15 minutes is not normal use.
+const visitLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (req, res) => {
+    res.status(429).json({ error: 'Too many check-in attempts. Please try again later.' });
+  },
+});
+app.post('/api/visits/claim', visitLimiter);
+app.post('/api/visits/confirm', visitLimiter);
 
 // ----- CORS -----
 const allowedOrigins = process.env.ALLOWED_ORIGINS
@@ -182,6 +199,7 @@ const routes = [
   { path: './routes/disputes', mount: '/api/disputes' },
   { path: './routes/messages', mount: '/api/messages' },
   { path: './routes/calendar-auth', mount: '/api/calendar' },
+  { path: './routes/visits', mount: '/api/visits' },
 ];
 
 routes.forEach(({ path: routePath, mount }) => {
@@ -214,7 +232,8 @@ app.get('/robots.txt', (req, res) => {
   res.type('text/plain').send([
     'User-agent: *',
     'Disallow: /api/',
-    ...['admin', 'dashboard', 'checkout', 'messages', 'my-bookings', 'my-invoices', 'reset-password']
+    ...['admin', 'dashboard', 'checkout', 'messages', 'my-bookings', 'my-invoices', 'reset-password',
+      'verify-email', 'verify-visit', 'checkin-display']
       .map((page) => `Disallow: /${page}.html`),
     `Sitemap: ${siteOrigin(req)}/sitemap.xml`,
   ].join('\n') + '\n');

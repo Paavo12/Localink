@@ -223,6 +223,35 @@ async function sendPasswordResetEmail(toEmail, fullName, resetUrl) {
   }
 }
 
+// ---------- Send Email Verification ----------
+async function sendVerificationEmail(toEmail, fullName, verifyUrl) {
+  if (!toEmail) return;
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.log('⚠️ Email not sent: SMTP credentials missing in .env');
+    return;
+  }
+  try {
+    const transporter = getTransporter();
+    await transporter.sendMail({
+      from: `"LocalLink" <${process.env.SMTP_USER}>`,
+      to: toEmail,
+      subject: 'Confirm your LocalLink email address',
+      html: `
+        <h2>Confirm your email</h2>
+        <p>Hi ${esc(fullName || 'there')},</p>
+        <p>Please confirm this is your email address. You'll need a confirmed email to verify visits to businesses on LocalLink. This link expires in 24 hours.</p>
+        <p><a href="${esc(verifyUrl)}" style="display:inline-block;padding:10px 20px;background:#063577;color:#fff;border-radius:6px;text-decoration:none;">Confirm Email</a></p>
+        <p>If you didn't create a LocalLink account, you can safely ignore this email.</p>
+        <br>
+        <p>– The LocalLink Team</p>
+      `,
+    });
+    console.log(`📧 Verification email sent to ${toEmail}`);
+  } catch (err) {
+    console.error('❌ Verification email failed:', err.message);
+  }
+}
+
 // ---------- Export ----------
 module.exports = {
   getTransporter,
@@ -233,4 +262,5 @@ module.exports = {
   sendProviderWelcomeEmail,
   sendAdminNotification,
   sendPasswordResetEmail,
+  sendVerificationEmail,
 };

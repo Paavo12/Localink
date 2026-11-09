@@ -6,12 +6,27 @@ const { body, validationResult } = require('express-validator');
 const validator = require('validator');
 const pool = require('../db/pool');
 const { authenticateToken } = require('../middleware/auth');
-const { sendProviderWelcomeEmail, sendAdminNotification, sendPasswordResetEmail, baseUrlFrom } = require('../utils/email');
+const { sendProviderWelcomeEmail, sendAdminNotification, sendPasswordResetEmail, sendVerificationEmail, baseUrlFrom } = require('../utils/email');
 
 const router = express.Router();
 
 // Minimum password length for new accounts (was 6).
 const MIN_PASSWORD_LENGTH = 8;
+
+// Issues a fresh email-verification token (replacing any earlier one) and
+// emails the link. Same scheme as password reset: the raw token only ever
+// exists in the email, the database holds its SHA-256 hash.
+async function issueEmailVerification(userId, email, fullName, req) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  const expires = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+  await pool.query(
+    'UPDATE users SET email_verify_token_hash = $1, email_verify_expires = $2 WHERE id = $3',
+    [tokenHash, expires, userId]
+  );
+  const verifyUrl = `${baseUrlFrom(req).replace(/\/+$/, '')}/verify-email.html?token=${rawToken}`;
+  sendVerificationEmail(email, fullName, verifyUrl).catch(err => console.error('Verification email error:', err));
+}
 
 // normalizeEmail() options used at registration. Login normalizes the same
 // way, otherwise e.g. "John.Doe@Gmail.com" (stored as "johndoe@gmail.com")
@@ -45,6 +60,8 @@ router.post('/register', [
       { expiresIn: '7d' }
     );
     res.json({ token, user });
+    issueEmailVerification(user.id, user.email, user.full_name, req)
+      .catch(e => console.error('Issue verification failed:', e.message));
   } catch (err) {
     if (err.code === '23505') return res.status(400).json({ error: 'Email already exists' });
     console.error(err);
@@ -149,6 +166,8 @@ router.post('/register-provider', [
     // then rolled back, and the transaction stayed open for the whole SMTP
     // round-trip. Fire-and-forget; both helpers log their own errors.
     sendProviderWelcomeEmail(email, full_name, business_name, baseUrlFrom(req)).catch(() => {});
+    issueEmailVerification(user.id, user.email, full_name, req)
+      .catch(e => console.error('Issue verification failed:', e.message));
     pool.query('SELECT email FROM users WHERE role = $1 AND is_active = true LIMIT 1', ['admin'])
       .then((r) => r.rows[0] && sendAdminNotification(r.rows[0].email, full_name, business_name, email, baseUrlFrom(req)))
       .catch((e) => console.error('Admin notification failed:', e.message));
@@ -289,10 +308,52 @@ router.post('/reset-password', [
   }
 });
 
+// ---------- VERIFY EMAIL ----------
+// Public: the token from the emailed link is the proof of ownership, so the
+// person doesn't need to be logged in on the device they open it on.
+router.post('/verify-email', [
+  body('token').isString().notEmpty(),
+], async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) return res.status(400).json({ error: 'Missing verification token' });
+
+  const tokenHash = crypto.createHash('sha256').update(req.body.token).digest('hex');
+  try {
+    const result = await pool.query(
+      `UPDATE users SET email_verified = true, email_verify_token_hash = NULL, email_verify_expires = NULL
+       WHERE email_verify_token_hash = $1 AND email_verify_expires > NOW()
+       RETURNING id`,
+      [tokenHash]
+    );
+    if (result.rows.length === 0) {
+      return res.status(400).json({ error: 'This verification link is invalid or has expired. Log in and request a new one.' });
+    }
+    res.json({ message: 'Email confirmed.' });
+  } catch (err) {
+    console.error('Verify email error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// ---------- RESEND VERIFICATION EMAIL (protected) ----------
+router.post('/resend-verification', authenticateToken, async (req, res) => {
+  try {
+    const result = await pool.query('SELECT id, email, full_name, email_verified FROM users WHERE id = $1', [req.user.id]);
+    const user = result.rows[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.email_verified) return res.json({ message: 'Your email is already confirmed.', alreadyVerified: true });
+    await issueEmailVerification(user.id, user.email, user.full_name, req);
+    res.json({ message: `Verification email sent to ${user.email}.` });
+  } catch (err) {
+    console.error('Resend verification error:', err);
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
 // ---------- GET CURRENT USER (protected) ----------
 router.get('/me', authenticateToken, async (req, res) => {
   try {
-    const result = await pool.query('SELECT id, email, role, full_name, phone, is_active FROM users WHERE id = $1', [req.user.id]);
+    const result = await pool.query('SELECT id, email, role, full_name, phone, is_active, email_verified FROM users WHERE id = $1', [req.user.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
     res.json(result.rows[0]);
   } catch (err) {
