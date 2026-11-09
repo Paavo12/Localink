@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Check-in QR – LocalLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <style>
+    #qrBox svg { width: 100%; height: 100%; display: block; }
+    #qrBox { width: min(78vw, 58vh); aspect-ratio: 1; }
+    #countdown { transition-property: width; transition-timing-function: linear; }
+  </style>
+  <script src="script.js" defer></script>
+</head>
+<body class="font-body antialiased bg-[var(--background)] text-[var(--foreground)]">
+
+  <div class="min-h-screen flex flex-col items-center justify-center px-4 py-8 text-center">
+    <div id="signedOut" class="hidden max-w-md">
+      <h1 class="text-2xl font-black mb-3">Provider login required</h1>
+      <p class="text-sm text-[var(--foreground-muted)] mb-6">Log in with your business account to show your check-in QR code.</p>
+      <a href="login.html?redirect=checkin-display.html" class="btn-primary inline-block">Log In</a>
+    </div>
+
+    <div id="display" class="hidden flex flex-col items-center">
+      <div class="flex items-center gap-2.5 mb-4">
+        <img src="logo-icon.png" alt="LocalLink" class="w-9 h-9 rounded-xl object-cover">
+        <span class="font-display font-bold text-xl">Local<span class="text-[var(--orange)]">Link</span></span>
+      </div>
+      <h1 id="businessName" class="text-2xl sm:text-4xl font-black mb-2"></h1>
+      <p class="text-base sm:text-lg text-[var(--foreground-secondary)] mb-6">Been served? Scan with your phone camera to confirm your visit.</p>
+
+      <div class="bg-white p-4 rounded-3xl shadow-2xl relative">
+        <div id="qrBox"></div>
+        <div id="qrStale" class="hidden absolute inset-0 rounded-3xl bg-white/90 flex items-center justify-center text-gray-800 font-semibold">Reconnecting...</div>
+      </div>
+      <div class="w-full max-w-sm h-1.5 bg-[var(--background-tertiary)] rounded-full mt-6 overflow-hidden">
+        <div id="countdown" class="h-full bg-[var(--orange)]" style="width: 100%"></div>
+      </div>
+      <p class="text-xs text-[var(--foreground-muted)] mt-2">The code changes every 30 seconds.</p>
+
+      <div class="flex gap-3 mt-8">
+        <button id="fullscreenBtn" class="btn-secondary text-sm">⛶ Full screen</button>
+        <a href="dashboard.html" class="btn-secondary text-sm">Back to dashboard</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let refreshTimer = null;
+    let wakeLock = null;
+
+    async function keepScreenOn() {
+      try {
+        if ('wakeLock' in navigator && document.visibilityState === 'visible') {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) { /* not supported or denied -- the page still works */ }
+    }
+
+    function startCountdown(ms) {
+      const bar = document.getElementById('countdown');
+      bar.style.transitionDuration = '0ms';
+      bar.style.width = '100%';
+      // Force layout so the reset applies before the animated shrink.
+      void bar.offsetWidth;
+      bar.style.transitionDuration = `${ms}ms`;
+      bar.style.width = '0%';
+    }
+
+    async function refresh() {
+      clearTimeout(refreshTimer);
+      try {
+        const res = await apiFetch('/api/visits/qr-code');
+        if (!res.ok) throw new Error(`status ${res.status}`);
+        const data = await res.json();
+        document.getElementById('qrBox').innerHTML = data.svg;
+        document.getElementById('businessName').textContent = data.businessName;
+        document.getElementById('qrStale').classList.add('hidden');
+        startCountdown(data.refreshInMs);
+        // Fetch just after the server's window rolls over.
+        refreshTimer = setTimeout(refresh, data.refreshInMs + 250);
+      } catch (e) {
+        console.error('QR refresh failed:', e);
+        document.getElementById('qrStale').classList.remove('hidden');
+        refreshTimer = setTimeout(refresh, 5000);
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      const user = await loadCurrentUser();
+      if (!user || user.role !== 'provider') {
+        document.getElementById('signedOut').classList.remove('hidden');
+        return;
+      }
+      document.getElementById('display').classList.remove('hidden');
+      refresh();
+      keepScreenOn();
+
+      // Background tabs throttle timers; catch up as soon as the screen is visible again.
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          refresh();
+          keepScreenOn();
+        }
+      });
+
+      document.getElementById('fullscreenBtn').addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen?.().catch(() => {});
+      });
+    });
+  </script>
+</body>
+</html>

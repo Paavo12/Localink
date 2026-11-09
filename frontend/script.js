@@ -1534,6 +1534,9 @@ async function initDashboard() {
         </div>
       ` : ''}
 
+      <!-- Client visits (rendered by visits.js) -->
+      <div id="visitsSection" class="mb-12"></div>
+
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
         <!-- LEFT COLUMN: BOOKINGS HISTORY + SERVICES -->
         <div>
@@ -1796,6 +1799,8 @@ async function initDashboard() {
     }
 
     content.innerHTML = html;
+
+    if (typeof initProviderVisits === 'function') initProviderVisits(document.getElementById('visitsSection'));
 
     // ---------- GOOGLE CALENDAR SYNC ----------
     // (Wired up here, not at DOMContentLoaded, since these elements are
@@ -2394,6 +2399,9 @@ async function initAdmin() {
       <div style="height: 200px; max-width: 100%;"><canvas id="regionChart" class="bg-[var(--card-bg)] p-4 rounded-2xl"></canvas></div>
     </div>
 
+    <!-- Client visits (rendered by visits.js) -->
+    <div id="adminVisitsSection" class="mb-8"></div>
+
     <div class="mb-8">
       <h2 class="text-2xl font-bold mb-4">All Bookings</h2>
       <div class="overflow-x-auto bg-[var(--card-bg)] rounded-2xl border p-4">
@@ -2634,6 +2642,7 @@ async function initAdmin() {
   `;
 
   document.getElementById('adminContent').innerHTML = html;
+  if (typeof initAdminVisits === 'function') initAdminVisits(document.getElementById('adminVisitsSection'));
 
   // ---- Who Has Paid search filter ----
   document.getElementById('paidProvidersSearch')?.addEventListener('input', function() {

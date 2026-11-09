@@ -12,6 +12,9 @@ CREATE TABLE users (
   is_active BOOLEAN DEFAULT true,
   password_reset_token_hash TEXT,
   password_reset_expires TIMESTAMP,
+  email_verified BOOLEAN DEFAULT false,
+  email_verify_token_hash TEXT,
+  email_verify_expires TIMESTAMP,
   created_at TIMESTAMP DEFAULT NOW()
 );
 
@@ -205,6 +208,28 @@ CREATE TABLE IF NOT EXISTS blocked_dates (
   UNIQUE(service_id, date)
 );
 
+-- Client Tracking & Verification: per-provider secret for the rotating
+-- check-in QR (kept off provider_profiles so it can never leak via SELECT *),
+-- and one row per confirmed visit.
+CREATE TABLE IF NOT EXISTS visit_qr_secrets (
+  provider_id UUID PRIMARY KEY REFERENCES provider_profiles(user_id) ON DELETE CASCADE,
+  secret TEXT NOT NULL,
+  created_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS client_visits (
+  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  provider_id UUID NOT NULL REFERENCES provider_profiles(user_id) ON DELETE CASCADE,
+  client_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  claim_id UUID NOT NULL UNIQUE,
+  status VARCHAR(20) NOT NULL DEFAULT 'verified' CHECK (status IN ('verified', 'rejected')),
+  distance_m INT,
+  flag_reason TEXT,
+  reviewed_at TIMESTAMPTZ,
+  ip_address VARCHAR(64),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
 -- Performance indexes on hot-path foreign keys / filter columns.
 -- Postgres does not auto-index foreign keys, so these are added explicitly.
 CREATE INDEX IF NOT EXISTS idx_services_provider ON services(provider_id);
@@ -226,3 +251,5 @@ CREATE INDEX IF NOT EXISTS idx_quote_recipients_quote ON quote_recipients(quote_
 CREATE INDEX IF NOT EXISTS idx_reviews_client ON reviews(client_id);
 CREATE INDEX IF NOT EXISTS idx_appointments_service_time ON appointments(service_id, start_time);
 CREATE INDEX IF NOT EXISTS idx_blocked_dates_service ON blocked_dates(service_id);
+CREATE INDEX IF NOT EXISTS idx_client_visits_provider_created ON client_visits(provider_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_client_visits_client_created ON client_visits(client_id, created_at);

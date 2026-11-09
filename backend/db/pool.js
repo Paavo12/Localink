@@ -251,6 +251,43 @@ async function initializeTables() {
     await run(`CREATE INDEX IF NOT EXISTS idx_appointments_service_time ON appointments(service_id, start_time)`);
     await run(`CREATE INDEX IF NOT EXISTS idx_dispute_messages_dispute ON dispute_messages(dispute_id)`);
 
+    // Email verification. Only the SHA-256 hash of the emailed token is
+    // stored, same as password reset. Existing accounts start unverified;
+    // nothing blocks login on this -- it gates confirming client visits.
+    await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT false`);
+    await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_token_hash TEXT`);
+    await run(`ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verify_expires TIMESTAMP`);
+    console.log('✅ users email verification columns ensured');
+
+    // Client Tracking & Verification. The QR secret lives in its own table,
+    // not on provider_profiles, so no existing SELECT * / pp.* query can
+    // ever leak it to the public (anyone holding it could mint valid codes).
+    await run(`
+      CREATE TABLE IF NOT EXISTS visit_qr_secrets (
+        provider_id UUID PRIMARY KEY REFERENCES provider_profiles(user_id) ON DELETE CASCADE,
+        secret TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    await run(`
+      CREATE TABLE IF NOT EXISTS client_visits (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        provider_id UUID NOT NULL REFERENCES provider_profiles(user_id) ON DELETE CASCADE,
+        client_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        claim_id UUID NOT NULL UNIQUE,
+        status VARCHAR(20) NOT NULL DEFAULT 'verified' CHECK (status IN ('verified', 'rejected')),
+        distance_m INT,
+        flag_reason TEXT,
+        reviewed_at TIMESTAMPTZ,
+        ip_address VARCHAR(64),
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+    await run(`CREATE INDEX IF NOT EXISTS idx_client_visits_provider_created ON client_visits(provider_id, created_at)`);
+    await run(`CREATE INDEX IF NOT EXISTS idx_client_visits_client_created ON client_visits(client_id, created_at)`);
+    await run(`CREATE INDEX IF NOT EXISTS idx_client_visits_flagged ON client_visits(created_at) WHERE flag_reason IS NOT NULL AND reviewed_at IS NULL`);
+    console.log('✅ visit_qr_secrets / client_visits tables ensured');
+
   } catch (err) {
     console.error('❌ Failed to initialize tables:', err.message);
   } finally {

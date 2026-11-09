@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Confirm Email – LocalLink</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="script.js" defer></script>
+</head>
+<body class="font-body antialiased bg-[var(--background)] text-[var(--foreground)]">
+
+  <div class="min-h-screen flex items-center justify-center px-4 py-16">
+    <div class="bg-[var(--card-bg)] rounded-2xl border border-[var(--border)] p-6 sm:p-10 w-full max-w-md text-center">
+      <a href="index.html" class="flex items-center gap-2.5 justify-center mb-8">
+        <img src="logo-icon.png" alt="LocalLink" class="w-9 h-9 rounded-xl object-cover">
+        <span class="font-display font-bold text-xl">Local<span class="text-[var(--orange)]">Link</span></span>
+      </a>
+
+      <div id="loading">
+        <div class="inline-block w-8 h-8 border-4 border-[var(--orange)] border-t-transparent rounded-full animate-spin mb-4"></div>
+        <p class="text-sm text-[var(--foreground-muted)]">Confirming your email...</p>
+      </div>
+
+      <div id="success" class="hidden">
+        <div class="text-5xl mb-4">✅</div>
+        <h1 class="text-2xl font-black mb-3">Email confirmed</h1>
+        <p class="text-sm text-[var(--foreground-muted)] mb-6">Thanks! Your LocalLink account is confirmed.</p>
+        <a id="continueVisit" href="verify-visit.html" class="btn-primary block mb-3 hidden">Continue confirming your visit to <span id="visitBusiness"></span></a>
+        <a href="index.html" class="btn-secondary block">Go to LocalLink</a>
+      </div>
+
+      <div id="failure" class="hidden">
+        <div class="text-5xl mb-4">⚠️</div>
+        <h1 class="text-2xl font-black mb-3">Link not valid</h1>
+        <p id="failureText" class="text-sm text-[var(--foreground-muted)] mb-6"></p>
+        <a href="login.html" class="btn-primary inline-block">Log In</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function show(id) {
+      ['loading', 'success', 'failure'].forEach(x => document.getElementById(x).classList.toggle('hidden', x !== id));
+    }
+
+    (async function() {
+      const token = new URLSearchParams(location.search).get('token');
+      if (!token) {
+        document.getElementById('failureText').textContent = 'This link is missing its token. Please use the link from your email.';
+        return show('failure');
+      }
+      try {
+        const res = await fetch('/api/auth/verify-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          document.getElementById('failureText').textContent = data.error || 'This link is invalid or has expired.';
+          return show('failure');
+        }
+        // A visit check-in started before verifying (see verify-visit.html)?
+        try {
+          const claim = JSON.parse(localStorage.getItem('pendingVisitClaim'));
+          if (claim && claim.expiresAt > Date.now()) {
+            document.getElementById('visitBusiness').textContent = claim.businessName;
+            document.getElementById('continueVisit').classList.remove('hidden');
+          }
+        } catch (e) {}
+        show('success');
+      } catch (e) {
+        document.getElementById('failureText').textContent = 'Network error. Please reload this page to try again.';
+        show('failure');
+      }
+    })();
+  </script>
+</body>
+</html>
