@@ -59,8 +59,8 @@ async function createCalendarEvent(tokens, eventDetails) {
     const calendar = google.calendar({ version: 'v3', auth: createClient(tokens) });
 
     const event = {
-      summary: eventDetails.title || 'Localink Booking',
-      description: eventDetails.description || 'Booking from Localink',
+      summary: eventDetails.title || 'LocalLink Booking',
+      description: eventDetails.description || 'Booking from LocalLink',
       start: {
         dateTime: new Date(eventDetails.startTime).toISOString(),
         timeZone: 'Africa/Windhoek',

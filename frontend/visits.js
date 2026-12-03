@@ -359,6 +359,8 @@ async function initAdminVisits(container) {
   `;
 
   renderFlagged(flagged);
+  // The list is capped at 100; the overview count is the true backlog.
+  renderFlaggedBanner(overview.flaggedPending);
 
   let current = null;
   const providerColumns = ['Business', 'Category', 'Visits', 'Clients', 'New clients', 'Returning clients'];
@@ -408,9 +410,24 @@ async function initAdminVisits(container) {
   });
 }
 
+// Top-of-page banner, so pending reviews are seen without scrolling down to
+// the Client Visits section.
+let flaggedPendingCount = 0;
+function renderFlaggedBanner(count) {
+  flaggedPendingCount = count;
+  const el = document.getElementById('flaggedVisitsBanner');
+  if (!el) return;
+  el.innerHTML = count > 0 ? `
+    <div class="mb-6 p-4 bg-[var(--card-bg)] rounded-2xl border border-l-4 border-l-yellow-500 flex justify-between items-center flex-wrap gap-3">
+      <p class="text-sm"><strong>⚠️ ${count} flagged client visit${count === 1 ? '' : 's'}</strong> waiting for review.</p>
+      <a href="#avFlagged" class="btn-secondary text-xs py-1 px-3">Review now</a>
+    </div>` : '';
+}
+
 function renderFlagged(flagged) {
   const el = document.getElementById('avFlagged');
   if (!el) return;
+  renderFlaggedBanner(flagged.length);
   if (!flagged.length) {
     el.innerHTML = '';
     return;
@@ -444,6 +461,8 @@ window.reviewFlaggedVisit = async (id, action) => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
     document.getElementById(`flag-${id}`)?.remove();
+    renderFlaggedBanner(Math.max(flaggedPendingCount - 1, 0));
+    if (!document.querySelector('#avFlagged [id^="flag-"]')) document.getElementById('avFlagged').innerHTML = '';
     showToast(data.message, 'success');
   } catch (e) {
     showToast(e.message || 'Could not update the visit', 'error');

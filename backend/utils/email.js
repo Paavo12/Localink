@@ -194,6 +194,43 @@ async function sendAdminNotification(adminEmail, providerName, businessName, pro
   }
 }
 
+// ---------- Send Flagged Visit Alert ----------
+// Sent only when the review queue goes from empty to non-empty, so the admin
+// gets one nudge per batch rather than one email per suspicious scan.
+async function sendFlaggedVisitAlert(adminEmail, businessName, reason, baseUrl) {
+  if (!adminEmail) return;
+  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.log('⚠️ Email not sent: SMTP credentials missing');
+    return;
+  }
+
+  const html = `
+    <h2>A client visit needs review</h2>
+    <p>A visit confirmation on LocalLink was flagged as possibly not genuine:</p>
+    <ul>
+      <li><strong>Business:</strong> ${esc(businessName)}</li>
+      <li><strong>Reason:</strong> ${esc(reason)}</li>
+    </ul>
+    <p>It still counts in stats until you reject it. Open the admin panel and look under Client Visits to keep or reject it. You won't get another one of these emails until the review list is cleared.</p>
+    <p><a href="${appUrl(baseUrl)}/admin.html" style="background:#ff921c;color:#fff;padding:10px 20px;border-radius:8px;text-decoration:none;">Review flagged visits</a></p>
+    <br>
+    <p>– The LocalLink System</p>
+  `;
+
+  try {
+    const transporter = getTransporter();
+    await transporter.sendMail({
+      from: `"LocalLink" <${process.env.SMTP_USER}>`,
+      to: adminEmail,
+      subject: '⚠️ Flagged client visit – LocalLink',
+      html,
+    });
+    console.log(`📧 Flagged visit alert sent to ${adminEmail}`);
+  } catch (err) {
+    console.error('❌ Flagged visit alert failed:', err.message);
+  }
+}
+
 // ---------- Send Password Reset ----------
 async function sendPasswordResetEmail(toEmail, fullName, resetUrl) {
   if (!toEmail) return;
@@ -224,12 +261,18 @@ async function sendPasswordResetEmail(toEmail, fullName, resetUrl) {
 }
 
 // ---------- Send Email Verification ----------
-async function sendVerificationEmail(toEmail, fullName, verifyUrl) {
-  if (!toEmail) return;
+// Returns true if the email was handed to SMTP, so bulk senders
+// (send-verification-emails.js) can count failures. existingUser switches the
+// intro for accounts created before email verification existed.
+async function sendVerificationEmail(toEmail, fullName, verifyUrl, { expiresText = '24 hours', existingUser = false } = {}) {
+  if (!toEmail) return false;
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log('⚠️ Email not sent: SMTP credentials missing in .env');
-    return;
+    return false;
   }
+  const intro = existingUser
+    ? `LocalLink now lets you confirm your visits to businesses by scanning their check-in QR code. To use it, please confirm your email address. This link expires in ${esc(expiresText)}.`
+    : `Please confirm this is your email address. You'll need a confirmed email to verify visits to businesses on LocalLink. This link expires in ${esc(expiresText)}.`;
   try {
     const transporter = getTransporter();
     await transporter.sendMail({
@@ -239,7 +282,7 @@ async function sendVerificationEmail(toEmail, fullName, verifyUrl) {
       html: `
         <h2>Confirm your email</h2>
         <p>Hi ${esc(fullName || 'there')},</p>
-        <p>Please confirm this is your email address. You'll need a confirmed email to verify visits to businesses on LocalLink. This link expires in 24 hours.</p>
+        <p>${intro}</p>
         <p><a href="${esc(verifyUrl)}" style="display:inline-block;padding:10px 20px;background:#063577;color:#fff;border-radius:6px;text-decoration:none;">Confirm Email</a></p>
         <p>If you didn't create a LocalLink account, you can safely ignore this email.</p>
         <br>
@@ -247,8 +290,10 @@ async function sendVerificationEmail(toEmail, fullName, verifyUrl) {
       `,
     });
     console.log(`📧 Verification email sent to ${toEmail}`);
+    return true;
   } catch (err) {
     console.error('❌ Verification email failed:', err.message);
+    return false;
   }
 }
 
@@ -261,6 +306,7 @@ module.exports = {
   sendPaymentConfirmationEmail,
   sendProviderWelcomeEmail,
   sendAdminNotification,
+  sendFlaggedVisitAlert,
   sendPasswordResetEmail,
   sendVerificationEmail,
 };
