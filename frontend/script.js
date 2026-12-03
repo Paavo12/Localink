@@ -636,6 +636,8 @@ async function initSearchPage() {
   const nearMeBtn = document.getElementById('nearMeBtn');
   const radiusFilter = document.getElementById('radiusFilter');
   const nearMeStatus = document.getElementById('nearMeStatus');
+  const resultsCount = document.getElementById('resultsCount');
+  const loadMoreBtn = document.getElementById('loadMoreBtn');
   // Visitor coordinates while "Near me" is on; null when off.
   let nearMe = null;
 
@@ -709,17 +711,24 @@ async function initSearchPage() {
   toggleCarFilters();
   toggleFinancialFilters();
 
-  async function fetchAndRender() {
-    if (grid) showSkeletonCards(grid, 6);
-    
+  // The API returns one page at a time; "Load more" appends the next page
+  // with the same filters. requestSeq drops responses from a superseded
+  // search (e.g. filters changed while a page was still loading).
+  const PAGE_SIZE = 24;
+  let filterQuery = '';
+  let loaded = 0;
+  let total = 0;
+  let requestSeq = 0;
+
+  function buildFilterQuery() {
     const search = searchInput?.value.trim() || '';
     const category = categorySelect?.value || '';
     const city = cityFilter?.value || '';
     const rating = ratingFilter?.value || '';
-    let url = `/api/businesses?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`;
-    if (city) url += `&city=${encodeURIComponent(city)}`;
-    if (rating) url += `&rating=${encodeURIComponent(rating)}`;
-    if (nearMe) url += `&lat=${nearMe.lat}&lng=${nearMe.lng}&radius_km=${encodeURIComponent(radiusFilter?.value || '3')}`;
+    let query = `search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`;
+    if (city) query += `&city=${encodeURIComponent(city)}`;
+    if (rating) query += `&rating=${encodeURIComponent(rating)}`;
+    if (nearMe) query += `&lat=${nearMe.lat}&lng=${nearMe.lng}&radius_km=${encodeURIComponent(radiusFilter?.value || '3')}`;
 
     // Keep the address bar in sync so results can be shared/refreshed.
     const pageParams = new URLSearchParams();
@@ -729,20 +738,50 @@ async function initSearchPage() {
     if (category === 'Car Rental') {
       const transmission = transmissionFilter?.value || '';
       const minSeats = minSeatsFilter?.value || '';
-      if (transmission) url += `&transmission=${encodeURIComponent(transmission)}`;
-      if (minSeats) url += `&min_seats=${encodeURIComponent(minSeats)}`;
+      if (transmission) query += `&transmission=${encodeURIComponent(transmission)}`;
+      if (minSeats) query += `&min_seats=${encodeURIComponent(minSeats)}`;
     }
     if (category === 'Financial Services') {
       const finSpec = finSpecFilter?.value || '';
-      if (finSpec) url += `&financial_specialization=${encodeURIComponent(finSpec)}`;
+      if (finSpec) query += `&financial_specialization=${encodeURIComponent(finSpec)}`;
     }
-    
+    return query;
+  }
+
+  function updateResultsFooter() {
+    if (resultsCount) {
+      resultsCount.textContent = total > 0 ? `Showing ${loaded} of ${total} provider${total === 1 ? '' : 's'}` : '';
+    }
+    if (loadMoreBtn) {
+      loadMoreBtn.classList.toggle('hidden', loaded >= total);
+      loadMoreBtn.disabled = false;
+      loadMoreBtn.textContent = 'Load more';
+    }
+  }
+
+  async function fetchAndRender() {
+    const seq = ++requestSeq;
+    if (grid) showSkeletonCards(grid, 6);
+    loadMoreBtn?.classList.add('hidden');
+    if (resultsCount) resultsCount.textContent = '';
+    filterQuery = buildFilterQuery();
+    loaded = 0;
+    total = 0;
+
     try {
-      const res = await fetch(url);
-      const businesses = await res.json();
-      
+      const [res, countRes] = await Promise.all([
+        fetch(`/api/businesses?${filterQuery}&limit=${PAGE_SIZE}&offset=0`),
+        fetch(`/api/businesses/count?${filterQuery}`),
+      ]);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (nearMe) setNearMeUI(true, `${businesses.length} provider${businesses.length === 1 ? '' : 's'} within ${radiusFilter?.value || 3} km`);
+      const businesses = await res.json();
+      // The count only drives the footer; fall back to what we got if it fails.
+      const count = countRes.ok ? await countRes.json() : null;
+      if (seq !== requestSeq) return;
+
+      loaded = businesses.length;
+      total = Math.max(count?.total ?? loaded, loaded);
+      if (nearMe) setNearMeUI(true, `${total} provider${total === 1 ? '' : 's'} within ${radiusFilter?.value || 3} km`);
 
       if (grid) {
         if (businesses.length === 0) {
@@ -752,9 +791,52 @@ async function initSearchPage() {
               <p class="text-sm mt-2 text-[var(--foreground-muted)]">${nearMe ? 'Try a larger distance or turn off "Near me"' : 'Try adjusting your filters'}</p>
             </div>
           `;
+          updateResultsFooter();
           return;
         }
-        grid.innerHTML = businesses.map(b => `
+        grid.innerHTML = businesses.map(renderBusinessCard).join('');
+      }
+      updateResultsFooter();
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      console.error('Search error:', err);
+      if (grid) {
+        grid.innerHTML = `
+          <div class="col-span-3 text-center py-20">
+            <p class="text-red-500">Failed to load results</p>
+            <p class="text-sm mt-2 text-[var(--foreground-muted)]">Please try again</p>
+          </div>
+        `;
+      }
+    }
+  }
+
+  async function loadMore() {
+    const seq = requestSeq;
+    if (loadMoreBtn) {
+      loadMoreBtn.disabled = true;
+      loadMoreBtn.textContent = 'Loading...';
+    }
+    try {
+      const res = await fetch(`/api/businesses?${filterQuery}&limit=${PAGE_SIZE}&offset=${loaded}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const businesses = await res.json();
+      if (seq !== requestSeq) return;
+      grid?.insertAdjacentHTML('beforeend', businesses.map(renderBusinessCard).join(''));
+      loaded += businesses.length;
+      // An empty page means the list shrank since the count was taken.
+      if (businesses.length === 0) total = loaded;
+      updateResultsFooter();
+    } catch (err) {
+      if (seq !== requestSeq) return;
+      console.error('Load more error:', err);
+      showToast('Could not load more results. Please try again.', 'error');
+      updateResultsFooter();
+    }
+  }
+
+  function renderBusinessCard(b) {
+    return `
           <div class="bg-[var(--card-bg)] p-6 rounded-3xl border border-[var(--border)] hover:shadow-lg transition-shadow">
             <img src="${escapeHtml(b.logo_url || 'https://placehold.co/400x300')}" class="h-40 w-full object-cover rounded-xl mb-3" onerror="this.src='https://placehold.co/400x300'">
             <div class="flex items-start justify-between gap-2">
@@ -776,22 +858,11 @@ async function initSearchPage() {
               <a href="business.html?id=${b.id}" class="btn-primary text-sm">View</a>
             </div>
           </div>
-        `).join('');
-      }
-    } catch (err) {
-      console.error('Search error:', err);
-      if (grid) {
-        grid.innerHTML = `
-          <div class="col-span-3 text-center py-20">
-            <p class="text-red-500">Failed to load results</p>
-            <p class="text-sm mt-2 text-[var(--foreground-muted)]">Please try again</p>
-          </div>
         `;
-      }
-    }
   }
 
   searchBtn?.addEventListener('click', fetchAndRender);
+  loadMoreBtn?.addEventListener('click', loadMore);
   searchInput?.addEventListener('keyup', (e) => { if (e.key === 'Enter') fetchAndRender(); });
   cityFilter?.addEventListener('change', fetchAndRender);
   ratingFilter?.addEventListener('change', fetchAndRender);
@@ -1578,6 +1649,20 @@ async function initDashboard() {
       `;
     }
 
+    // "Near me" search only lists providers with a map pin, so an unpinned
+    // business is invisible to everyone searching nearby.
+    if (profile.lat == null || profile.lng == null) {
+      html += `
+        <div class="mb-6 p-4 bg-accent-light border-l-4 border-accent rounded-xl flex justify-between items-center flex-wrap gap-3">
+          <div>
+            <h3 class="font-bold text-accent">📍 Set your location to appear in "Near me"</h3>
+            <p class="mt-1 text-sm">Customers can search for businesses close to them. Click your spot on the map under Business Profile, then press Update Profile.</p>
+          </div>
+          <a href="#locationPicker" class="btn-secondary text-xs py-1 px-3">Set location</a>
+        </div>
+      `;
+    }
+
     html += `
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
         <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalBookings || 0}</div><div>Bookings</div></div>
@@ -1669,10 +1754,10 @@ async function initDashboard() {
             <input type="hidden" id="businessLng" name="lng" value="${profile.lng || ''}">
             <input name="whatsapp_number" value="${escapeHtml(profile.whatsapp_number || '')}" placeholder="WhatsApp Number" class="w-full p-2 border rounded-lg">
 
-            <div class="border-t pt-3">
+            <div id="locationPicker" class="border-t pt-3 scroll-mt-24">
               <label class="font-bold block mb-2">📍 Click on map to set exact location</label>
               <div id="locationPickerMap" style="height: 300px; width: 100%; border-radius: 0.75rem; overflow: hidden; z-index: 1;"></div>
-              <p class="text-xs text-gray-500 mt-2">Click anywhere on the map – a marker will appear.</p>
+              <p class="text-xs text-gray-500 mt-2">Click anywhere on the map – a marker will appear. Press Update Profile to save it.</p>
             </div>
 
             <div class="border-t pt-3">
@@ -2423,6 +2508,8 @@ async function initAdmin() {
 
   // ---- HTML with fixed chart containers ----
   let html = `
+    <!-- Filled by visits.js when flagged visits are waiting for review -->
+    <div id="flaggedVisitsBanner"></div>
     <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
       ${Object.entries(stats).map(([k, v]) => {
         const label = k

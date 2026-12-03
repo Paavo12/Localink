@@ -43,7 +43,7 @@ router.get('/unsubscribe', async (req, res) => {
   }
   try {
     await pool.query('UPDATE newsletter_subscribers SET is_active = false WHERE email = $1', [email]);
-    res.send('You have been unsubscribed from the Localink newsletter.');
+    res.send('You have been unsubscribed from the LocalLink newsletter.');
   } catch (err) {
     console.error('Newsletter unsubscribe error:', err);
     res.status(500).send('Something went wrong. Please try again later.');
@@ -74,10 +74,10 @@ router.post('/send', authenticateToken, requireRole('admin'), async (req, res) =
       const link = `${baseUrl}/api/newsletter/unsubscribe?email=${encodeURIComponent(email)}&token=${unsubscribeToken(email)}`;
       try {
         await transporter.sendMail({
-          from: `"Localink" <${process.env.SMTP_USER}>`,
+          from: `"LocalLink" <${process.env.SMTP_USER}>`,
           to: email,
-          subject: subject || 'Weekly Localink Update',
-          html: `${body}<hr><p style="font-size:12px;color:#888">You are receiving this because you subscribed to Localink updates. <a href="${esc(link)}">Unsubscribe</a></p>`,
+          subject: subject || 'Weekly LocalLink Update',
+          html: `${body}<hr><p style="font-size:12px;color:#888">You are receiving this because you subscribed to LocalLink updates. <a href="${esc(link)}">Unsubscribe</a></p>`,
           headers: { 'List-Unsubscribe': `<${link}>` },
         });
         sent++;

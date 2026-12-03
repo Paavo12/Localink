@@ -99,6 +99,8 @@ router.get('/', async (req, res) => {
     distanceExpr ? 'distance_km ASC' : null,
     'rank DESC',
     'p.business_name ASC',
+    // Unique tie-breaker so LIMIT/OFFSET pages never skip or repeat a row.
+    'p.user_id ASC',
   ].filter(Boolean).join(', ');
 
   const query = `

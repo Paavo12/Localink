@@ -24,7 +24,7 @@ const { body, validationResult } = require('express-validator');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const pool = require('../db/pool');
 const { isUUID, asyncHandler } = require('../utils/validate');
-const { baseUrlFrom } = require('../utils/email');
+const { baseUrlFrom, sendFlaggedVisitAlert } = require('../utils/email');
 const router = express.Router();
 
 const provider = [authenticateToken, requireRole('provider')];
@@ -294,6 +294,15 @@ router.post('/confirm', authenticateToken, [
       flags.push(`Client confirmed ${burst.rows[0].n + 1} different businesses within an hour`);
     }
 
+    // Alert the admin only when this flag starts a new review backlog.
+    let alertAdmin = false;
+    if (flags.length) {
+      const pending = await client.query(
+        'SELECT 1 FROM client_visits WHERE flag_reason IS NOT NULL AND reviewed_at IS NULL LIMIT 1'
+      );
+      alertAdmin = pending.rows.length === 0;
+    }
+
     const inserted = await client.query(
       `INSERT INTO client_visits (provider_id, client_id, claim_id, distance_m, flag_reason, ip_address)
        VALUES ($1, $2, $3, $4, $5, $6)
@@ -306,6 +315,12 @@ router.post('/confirm', authenticateToken, [
       return res.status(409).json({ error: 'This check-in has already been used. Please scan the QR code again.' });
     }
     await client.query('COMMIT');
+    if (alertAdmin) {
+      // Fire-and-forget, after commit, so SMTP never holds the transaction open.
+      pool.query('SELECT email FROM users WHERE role = $1 AND is_active = true LIMIT 1', ['admin'])
+        .then((r) => r.rows[0] && sendFlaggedVisitAlert(r.rows[0].email, biz.business_name, flags.join('; '), baseUrlFrom(req)))
+        .catch((e) => console.error('Flagged visit alert failed:', e.message));
+    }
     res.status(201).json({ message: 'Visit confirmed', businessName: biz.business_name, providerId: claim.pid, isNewClient });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});

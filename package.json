@@ -1,11 +1,12 @@
 {
-  "name": "localink",
+  "name": "locallink",
   "version": "1.0.0",
-  "description": "Localink marketplace",
+  "description": "LocalLink marketplace",
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
-    "dev": "nodemon backend/server.js"
+    "dev": "nodemon backend/server.js",
+    "test": "node --test \"backend/test/**/*.test.js\""
   },
   "dependencies": {
     "bcrypt": "^5.1.1",
