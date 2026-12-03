@@ -6,6 +6,7 @@ const router = express.Router();
 
 const FINANCIAL_SPECIALIZATIONS = ['Cash Loans', 'Microlenders', 'Insurance', 'Accounting', 'Financial Advice'];
 const MAX_PAGE_SIZE = 100;
+const MAX_RADIUS_KM = 50;
 
 // Integer spec values are stored as JSON numbers by the dashboard, but older
 // rows may hold strings (even ""). A bare ::int cast on such a row made the
@@ -29,9 +30,10 @@ function buildFilters(query) {
   const { transmission, min_seats, min_bedrooms, min_guests, amenities, financial_specialization } = query;
 
   // Search by business name, description, or category
+  let searchPh = null;
   if (search) {
-    const ph = p(`%${search}%`);
-    conditions.push(`(p.business_name ILIKE ${ph} OR p.description ILIKE ${ph} OR p.category ILIKE ${ph})`);
+    searchPh = p(`%${search}%`);
+    conditions.push(`(p.business_name ILIKE ${searchPh} OR p.description ILIKE ${searchPh} OR p.category ILIKE ${searchPh})`);
   }
   // Category filter – EXACT MATCH (case-insensitive)
   if (category) conditions.push(`LOWER(p.category) = LOWER(${p(category)})`);
@@ -62,7 +64,21 @@ function buildFilters(query) {
     if (wanted.length > 0) conditions.push(svc(`s.amenities @> ${p(wanted)}::text[]`));
   }
 
-  return { params, where: conditions.length ? ' AND ' + conditions.join(' AND ') : '' };
+  // "Near me": only providers that pinned a location on the dashboard map,
+  // within radius_km of the visitor's coordinates (great-circle distance).
+  let distanceExpr = null;
+  const lat = parseFloat(query.lat);
+  const lng = parseFloat(query.lng);
+  if (Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+    const latPh = p(lat), lngPh = p(lng);
+    distanceExpr = `(6371 * acos(LEAST(1, GREATEST(-1,
+      cos(radians(${latPh}::float8)) * cos(radians(p.lat)) * cos(radians(p.lng) - radians(${lngPh}::float8))
+      + sin(radians(${latPh}::float8)) * sin(radians(p.lat))))))`;
+    const radius = Math.min(Math.max(parseFloat(query.radius_km) || 3, 0.5), MAX_RADIUS_KM);
+    conditions.push(`p.lat IS NOT NULL AND p.lng IS NOT NULL AND ${distanceExpr} <= ${p(radius)}`);
+  }
+
+  return { params, distanceExpr, searchPh, where: conditions.length ? ' AND ' + conditions.join(' AND ') : '' };
 }
 
 // GET /api/businesses – search with tier ranking + filtering (city, rating)
@@ -74,7 +90,16 @@ router.get('/', async (req, res) => {
   // correlated subqueries in one request.
   const limit = Math.min(Math.max(parseInt(req.query.limit) || 20, 1), MAX_PAGE_SIZE);
   const offset = Math.max(parseInt(req.query.offset) || 0, 0);
-  const { params, where } = buildFilters(req.query);
+  const { params, where, distanceExpr, searchPh } = buildFilters(req.query);
+
+  // A name hit should outrank a passing mention in someone else's
+  // description, and "near me" results read best closest-first.
+  const orderBy = [
+    searchPh ? `(p.business_name ILIKE ${searchPh}) DESC` : null,
+    distanceExpr ? 'distance_km ASC' : null,
+    'rank DESC',
+    'p.business_name ASC',
+  ].filter(Boolean).join(', ');
 
   const query = `
     SELECT p.user_id as id, p.business_name as name, p.description, p.category,
@@ -94,12 +119,13 @@ router.get('/', async (req, res) => {
              WHEN p.subscription_tier = 'premium' THEN 2
              WHEN p.subscription_tier = 'verified' THEN 1
              ELSE 0
-           END as rank
+           END as rank,
+           ${distanceExpr ? `ROUND(${distanceExpr}::numeric, 2)::float8` : 'NULL::float8'} as distance_km
     FROM provider_profiles p
     JOIN users u ON p.user_id = u.id
     WHERE u.is_active = true AND p.is_verified = true
     ${where}
-    ORDER BY rank DESC, p.business_name ASC
+    ORDER BY ${orderBy}
     LIMIT $${params.length + 1} OFFSET $${params.length + 2}
   `;
 
