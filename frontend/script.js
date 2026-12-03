@@ -633,6 +633,48 @@ async function initSearchPage() {
   const minSeatsFilter = document.getElementById('minSeatsFilter');
   const financialFilters = document.getElementById('financialFilters');
   const finSpecFilter = document.getElementById('finSpecFilter');
+  const nearMeBtn = document.getElementById('nearMeBtn');
+  const radiusFilter = document.getElementById('radiusFilter');
+  const nearMeStatus = document.getElementById('nearMeStatus');
+  // Visitor coordinates while "Near me" is on; null when off.
+  let nearMe = null;
+
+  function setNearMeUI(active, status = '') {
+    if (nearMeBtn) {
+      nearMeBtn.setAttribute('aria-pressed', String(active));
+      nearMeBtn.classList.toggle('border-[var(--orange)]', active);
+      nearMeBtn.classList.toggle('text-[var(--orange)]', active);
+    }
+    if (nearMeStatus) nearMeStatus.textContent = status;
+  }
+
+  function toggleNearMe() {
+    if (nearMe) {
+      nearMe = null;
+      setNearMeUI(false);
+      fetchAndRender();
+      return;
+    }
+    if (!navigator.geolocation) {
+      showToast('Your browser does not support location', 'error');
+      return;
+    }
+    setNearMeUI(false, 'Finding your location...');
+    navigator.geolocation.getCurrentPosition(
+      pos => {
+        nearMe = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        setNearMeUI(true);
+        fetchAndRender();
+      },
+      err => {
+        setNearMeUI(false);
+        showToast(err.code === err.PERMISSION_DENIED
+          ? 'Allow location access to see providers near you'
+          : 'Could not get your location. Please try again.', 'error');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
+  }
 
   function toggleCarFilters() {
     if (carFilters) carFilters.classList.toggle('hidden', categorySelect?.value !== 'Car Rental');
@@ -642,6 +684,10 @@ async function initSearchPage() {
   }
 
   const urlParams = new URLSearchParams(window.location.search);
+  // The homepage hero search links here with ?search=...; without this the
+  // box stayed empty and every provider was listed.
+  const searchParam = urlParams.get('search');
+  if (searchParam && searchInput) searchInput.value = searchParam;
   const categoryParam = urlParams.get('category');
   if (categoryParam) {
     const options = Array.from(categorySelect.options);
@@ -666,13 +712,20 @@ async function initSearchPage() {
   async function fetchAndRender() {
     if (grid) showSkeletonCards(grid, 6);
     
-    const search = searchInput?.value || '';
+    const search = searchInput?.value.trim() || '';
     const category = categorySelect?.value || '';
     const city = cityFilter?.value || '';
     const rating = ratingFilter?.value || '';
     let url = `/api/businesses?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}`;
     if (city) url += `&city=${encodeURIComponent(city)}`;
     if (rating) url += `&rating=${encodeURIComponent(rating)}`;
+    if (nearMe) url += `&lat=${nearMe.lat}&lng=${nearMe.lng}&radius_km=${encodeURIComponent(radiusFilter?.value || '3')}`;
+
+    // Keep the address bar in sync so results can be shared/refreshed.
+    const pageParams = new URLSearchParams();
+    if (search) pageParams.set('search', search);
+    if (category) pageParams.set('category', category);
+    history.replaceState(null, '', pageParams.toString() ? `?${pageParams}` : location.pathname);
     if (category === 'Car Rental') {
       const transmission = transmissionFilter?.value || '';
       const minSeats = minSeatsFilter?.value || '';
@@ -688,12 +741,15 @@ async function initSearchPage() {
       const res = await fetch(url);
       const businesses = await res.json();
       
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (nearMe) setNearMeUI(true, `${businesses.length} provider${businesses.length === 1 ? '' : 's'} within ${radiusFilter?.value || 3} km`);
+
       if (grid) {
         if (businesses.length === 0) {
           grid.innerHTML = `
             <div class="col-span-3 text-center py-20">
               <p class="text-[var(--foreground-muted)] text-lg">No businesses found</p>
-              <p class="text-sm mt-2 text-[var(--foreground-muted)]">Try adjusting your filters</p>
+              <p class="text-sm mt-2 text-[var(--foreground-muted)]">${nearMe ? 'Try a larger distance or turn off "Near me"' : 'Try adjusting your filters'}</p>
             </div>
           `;
           return;
@@ -710,6 +766,7 @@ async function initSearchPage() {
             </div>
             <p class="text-[var(--foreground-muted)] text-sm mt-2">${escapeHtml(b.description?.substring(0, 100))}</p>
             ${b.financial_specialization ? `<span class="inline-block mt-2 text-xs font-bold px-2 py-1 rounded-full bg-[var(--background-tertiary)] text-[var(--foreground-secondary)]">💼 ${escapeHtml(b.financial_specialization)}</span>` : ''}
+            ${b.distance_km != null ? `<span class="inline-block mt-2 text-xs font-bold px-2 py-1 rounded-full bg-[var(--background-tertiary)] text-[var(--foreground-secondary)]">📍 ${b.distance_km < 1 ? `${Math.round(b.distance_km * 1000)} m` : `${b.distance_km.toFixed(1)} km`} away</span>` : ''}
             <div class="mt-4 flex justify-between items-center">
               <span>
                 ${b.subscription_tier === 'premium' ? '<span class="badge-premium">⭐ Featured</span>' : ''}
@@ -742,6 +799,8 @@ async function initSearchPage() {
   transmissionFilter?.addEventListener('change', fetchAndRender);
   minSeatsFilter?.addEventListener('change', fetchAndRender);
   finSpecFilter?.addEventListener('change', fetchAndRender);
+  nearMeBtn?.addEventListener('click', toggleNearMe);
+  radiusFilter?.addEventListener('change', () => { if (nearMe) fetchAndRender(); });
 
   await fetchAndRender();
 }
