@@ -719,3 +719,144 @@ body.glassy #mobileMenu {
 }
 .fx-tilt.is-tilting { transition: transform 0.12s ease-out; }
 .fx-magnetic { transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1); }
+
+/* ----- Info tips: (i) button + explanation popover (info-tips.js) ----- */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: .4rem;
+  padding: 0;
+  vertical-align: middle;
+  border: 1.5px solid var(--navy);
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--navy);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-style: italic;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color .15s ease, color .15s ease, border-color .15s ease;
+}
+.dark .info-tip {
+  border-color: var(--foreground-muted);
+  color: var(--foreground);
+}
+.info-tip:hover,
+.info-tip[aria-expanded="true"] {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #fff;
+}
+.info-tip:focus { outline: none; }
+.info-tip:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .info-tip::after {
+    content: '';
+    position: absolute;
+    inset: -7px;
+  }
+}
+
+.info-pop {
+  position: fixed;
+  z-index: 3000;
+  max-width: 320px;
+  overflow-y: auto;
+  padding: .875rem 1rem;
+  background: var(--card-bg);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow-hover);
+  font-size: .875rem;
+  line-height: 1.5;
+  font-style: normal;
+  font-weight: 400;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  animation: info-pop-in .12s ease-out;
+}
+.info-pop:focus { outline: none; }
+.info-pop__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .25rem;
+}
+.info-pop__title { font-weight: 700; }
+.info-pop__close {
+  display: none;
+  width: 32px;
+  height: 32px;
+  margin: -6px -8px 0 0;
+  border-radius: 9999px;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--foreground-muted);
+}
+.info-pop__close:hover { background: var(--background-tertiary); color: var(--foreground); }
+.info-pop__close:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.info-pop__body { margin: 0 0 .5rem; color: var(--foreground-secondary); }
+.info-pop__ideas {
+  margin-top: .5rem;
+  padding-top: .625rem;
+  border-top: 1px solid var(--border);
+}
+.info-pop__heading { margin: 0 0 .375rem; font-weight: 700; }
+.info-pop__group + .info-pop__group { margin-top: .5rem; }
+.info-pop__group-label {
+  margin-bottom: .25rem;
+  font-size: .75rem;
+  font-weight: 700;
+  color: var(--foreground-muted);
+}
+.info-pop__pills { display: flex; flex-wrap: wrap; gap: .375rem; }
+.info-pop__idea {
+  display: inline-block;
+  padding: .2rem .6rem;
+  border-radius: 9999px;
+  background: var(--background-tertiary);
+  color: var(--foreground);
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+button.info-pop__idea { cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+button.info-pop__idea:hover { background: var(--orange); color: #fff; }
+button.info-pop__idea:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.info-pop__hint { margin: .5rem 0 0; font-size: .75rem; color: var(--foreground-muted); }
+
+/* Phones: show as a sheet along the bottom of the screen. */
+.info-pop--sheet {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-width: none;
+  max-height: 70vh;
+  padding: 1rem 16px calc(1rem + env(safe-area-inset-bottom));
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  border-bottom: none;
+  animation-name: info-sheet-in;
+  animation-duration: .18s;
+}
+.info-pop--sheet .info-pop__close { display: inline-flex; align-items: center; justify-content: center; }
+
+@keyframes info-pop-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes info-sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .info-pop, .info-pop--sheet { animation: none; }
+  .info-tip, button.info-pop__idea { transition: none; }
+}

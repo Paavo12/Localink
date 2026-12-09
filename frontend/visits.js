@@ -242,12 +242,13 @@ async function initProviderVisits(container) {
     return;
   }
 
+  const tip = (k, o) => (window.infoTip ? window.infoTip(k, o) : '');
   const m = stats.thisMonth;
   const monthName = new Date().toLocaleString('en-GB', { month: 'long' });
   container.innerHTML = `
     <div class="flex justify-between items-start flex-wrap gap-4 mb-4">
       <div>
-        <h2 class="text-2xl font-bold">📲 Client Visits</h2>
+        <h2 class="text-2xl font-bold">📲 Client Visits ${tip('dash.visits')}</h2>
         <p class="text-sm text-[var(--foreground-muted)] max-w-2xl mt-1">Customers confirm their visit by scanning your check-in QR code after they've been served. Keep the QR screen open on a phone or tablet at your counter — the code changes every 30 seconds, so it only works for people who are actually there.</p>
       </div>
       <a href="checkin-display.html" target="_blank" rel="noopener" class="btn-primary whitespace-nowrap">Open Check-in QR Screen ↗</a>

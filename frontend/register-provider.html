@@ -17,6 +17,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="alternate icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="info-tips.js" defer></script>
   <script src="script.js" defer></script>
   <script src="fx.js" defer></script>
   <style>
@@ -119,7 +120,7 @@
 
   <div class="min-h-screen flex items-center justify-center px-4 pt-32 pb-20">
     <div class="bg-[var(--card-bg)] rounded-2xl border border-[var(--border)] p-10 w-full max-w-2xl">
-      <h1 class="text-3xl font-black uppercase italic tracking-tighter text-center mb-2">Provider Registration</h1>
+      <h1 class="text-3xl font-black uppercase italic tracking-tighter text-center mb-2">Provider Registration <span data-info-tip="reg.page"></span></h1>
       <p class="text-center text-[var(--foreground-muted)] mb-6">Complete all steps to list your business</p>
 
       <div class="progress-bar mb-6">
@@ -135,7 +136,7 @@
 
       <form id="registerProviderForm" class="space-y-6">
         <div id="step1" class="step active">
-          <h2 class="text-xl font-bold mb-4">Step 1: Your Account</h2>
+          <h2 class="text-xl font-bold mb-4">Step 1: Your Account <span data-info-tip="reg.step1"></span></h2>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div><label class="text-xs font-black">Full Name</label><input type="text" id="fullName" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
             <div><label class="text-xs font-black">Email</label><input type="email" id="email" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
@@ -146,11 +147,11 @@
         </div>
 
         <div id="step2" class="step">
-          <h2 class="text-xl font-bold mb-4">Step 2: Business Info</h2>
+          <h2 class="text-xl font-bold mb-4">Step 2: Business Info <span data-info-tip="reg.step2"></span></h2>
           <div class="space-y-4">
             <div><label class="text-xs font-black">Business Name</label><input type="text" id="businessName" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
 <div>
-  <label class="text-xs font-black">Category</label>
+  <label class="text-xs font-black">Category <span data-info-tip="reg.category" data-ideas="auto"></span></label>
   <select id="category" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
     <option value="">Select a category...</option>
     <option value="Salons">Salons &amp; Beauty</option>
@@ -166,7 +167,7 @@
     <option value="Financial Services">Financial Services</option>
   </select>
   <div id="financialSpecWrap" class="hidden mt-3">
-    <label class="text-xs font-black">Specialization</label>
+    <label class="text-xs font-black">Specialization <span data-info-tip="reg.specialization"></span></label>
     <select id="financialSpecialization" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]">
       <option value="">Select specialization...</option>
       <option value="Cash Loans">Cash Loans</option>
@@ -176,7 +177,7 @@
       <option value="Financial Advice">Financial Advice</option>
     </select>
   </div>
-</div>            <div><label class="text-xs font-black">Description</label><textarea id="description" rows="3" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></textarea></div>
+</div>            <div><label class="text-xs font-black">Description <span data-info-tip="reg.description"></span></label><textarea id="description" rows="3" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></textarea></div>
           </div>
           <div class="flex justify-between mt-4">
             <button type="button" class="btn-secondary" onclick="goToStep(1)">← Back</button>
@@ -185,10 +186,10 @@
         </div>
 
         <div id="step3" class="step">
-          <h2 class="text-xl font-bold mb-4">Step 3: Location & Contact</h2>
+          <h2 class="text-xl font-bold mb-4">Step 3: Location & Contact <span data-info-tip="reg.step3"></span></h2>
           <div class="space-y-4">
             <div><label class="text-xs font-black">Address</label><input type="text" id="address" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
-            <div><label class="text-xs font-black">WhatsApp Number</label><input type="tel" id="whatsapp" placeholder="e.g., +264XXXXXXXXX" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
+            <div><label class="text-xs font-black">WhatsApp Number <span data-info-tip="reg.whatsapp"></span></label><input type="tel" id="whatsapp" placeholder="e.g., +264XXXXXXXXX" class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
           </div>
           <div class="flex justify-between mt-4">
             <button type="button" class="btn-secondary" onclick="goToStep(2)">← Back</button>
@@ -197,7 +198,7 @@
         </div>
 
         <div id="step4" class="step">
-          <h2 class="text-xl font-bold mb-4">Step 4: Services (optional)</h2>
+          <h2 class="text-xl font-bold mb-4">Step 4: Services (optional) <span data-info-tip="reg.step4" data-ideas="auto" data-fill="register"></span></h2>
           <p class="text-sm text-[var(--foreground-muted)] mb-4">You can add services later from your dashboard, but you can add a few now.</p>
           <div id="servicesContainer">
             <div class="service-entry grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
@@ -214,7 +215,7 @@
         </div>
 
         <div id="step5" class="step">
-          <h2 class="text-xl font-bold mb-4">Step 5: Business Hours</h2>
+          <h2 class="text-xl font-bold mb-4">Step 5: Business Hours <span data-info-tip="reg.step5"></span></h2>
           <p class="text-sm text-[var(--foreground-muted)] mb-4">You can update these later.</p>
           <div id="hoursContainer"></div>
           <div class="flex justify-between mt-4">

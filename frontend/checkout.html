@@ -6,6 +6,7 @@
   <title>Subscribe – LocalLink</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="styles.css">
+  <script src="info-tips.js" defer></script>
   <script src="script.js" defer></script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="alternate icon" href="/favicon.ico">
@@ -105,7 +106,7 @@
   <!-- ======== MAIN CONTENT ======== -->
   <div class="container mx-auto px-4 py-32 text-center">
     <div class="max-w-5xl mx-auto">
-      <h1 class="text-5xl font-black mb-8">Choose Your Subscription</h1>
+      <h1 class="text-5xl font-black mb-8">Choose Your Subscription <span data-info-tip="checkout.page"></span></h1>
       
       <!-- Pricing Grid - Only Verified & Premium (2 columns) -->
       <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12 max-w-4xl mx-auto">
@@ -143,7 +144,7 @@
 
       <!-- ========== INVOICE & PROOF SECTION ========== -->
       <div id="invoiceSection" class="hidden max-w-2xl mx-auto bg-[var(--card-bg)] rounded-2xl border border-[var(--border)] p-8 text-left">
-        <h2 class="text-2xl font-bold mb-4">📄 Invoice</h2>
+        <h2 class="text-2xl font-bold mb-4">📄 Invoice <span data-info-tip="checkout.invoice"></span></h2>
         <div id="invoiceDetails" class="space-y-3 text-sm">
           <!-- dynamic content -->
         </div>
