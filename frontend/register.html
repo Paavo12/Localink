@@ -17,6 +17,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="alternate icon" href="/favicon.ico">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <script src="info-tips.js" defer></script>
   <script src="script.js" defer></script>
   <script src="fx.js" defer></script>
 </head>
@@ -112,7 +113,7 @@
 
   <div class="min-h-screen flex items-center justify-center px-4 pt-20">
     <div class="bg-[var(--card-bg)] rounded-2xl border border-[var(--border)] p-10 w-full max-w-md">
-      <h1 class="text-3xl font-black uppercase italic tracking-tighter text-center mb-8">Create Account</h1>
+      <h1 class="text-3xl font-black uppercase italic tracking-tighter text-center mb-8">Create Account <span data-info-tip="client.page"></span></h1>
       <form id="registerForm" class="space-y-6">
         <div><input type="text" id="fullName" placeholder="Full Name" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>
         <div><input type="email" id="email" placeholder="Email" required class="w-full bg-[var(--input-bg)] border rounded-xl p-3 text-[var(--foreground)] border-[var(--border)] focus:outline-none focus:border-[var(--orange)]"></div>

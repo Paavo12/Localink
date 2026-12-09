@@ -2,6 +2,9 @@
 let authToken = localStorage.getItem('token');
 let currentUser = null;
 
+// (i) info buttons from info-tips.js; renders nothing if that file is missing.
+const tip = (k, o) => (window.infoTip ? window.infoTip(k, o) : '');
+
 // XSS protection
 function escapeHtml(str) {
   // null/undefined -> ''. Numbers etc. are converted first: the old version
@@ -1623,7 +1626,7 @@ async function initDashboard() {
       <div class="bg-[var(--card-bg)] p-6 rounded-2xl border mb-12">
         <div class="flex justify-between items-center flex-wrap gap-4">
           <div>
-            <h2 class="text-2xl font-bold">Current Plan: <span class="text-accent">${escapeHtml(subInfo.subscription_tier || 'basic')}</span></h2>
+            <h2 class="text-2xl font-bold">Current Plan: <span class="text-accent">${escapeHtml(subInfo.subscription_tier || 'basic')}</span> ${tip('dash.plan')}</h2>
             ${subInfo.subscription_end ? `<p class="text-sm text-gray-500">Renews on ${new Date(subInfo.subscription_end).toLocaleDateString()}</p>` : '<p class="text-sm text-gray-500">Free plan – upgrade for more visibility</p>'}
           </div>
           <a href="checkout.html" class="btn-primary">Upgrade Plan</a>
@@ -1636,7 +1639,7 @@ async function initDashboard() {
         <div class="mb-6 p-4 bg-accent-light border-l-4 border-accent rounded-xl">
           <div class="flex justify-between items-center">
             <div>
-              <h3 class="font-bold text-accent">🔔 New Notifications</h3>
+              <h3 class="font-bold text-accent">🔔 New Notifications ${tip('dash.notifications')}</h3>
               <ul class="mt-2 text-sm space-y-1">
                 ${notifications.map(n => `
                   <li>• ${escapeHtml(n.message)} <span class="text-xs text-gray-500">(${new Date(n.created_at).toLocaleString()})</span></li>
@@ -1665,15 +1668,15 @@ async function initDashboard() {
 
     html += `
       <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-12">
-        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalBookings || 0}</div><div>Bookings</div></div>
-        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalReviews || 0}</div><div>Reviews</div></div>
-        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalQuotes || 0}</div><div>Quotes</div></div>
-        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.profileViews || 0}</div><div>Profile Views</div></div>
+        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalBookings || 0}</div><div>Bookings ${tip('dash.stat.bookings')}</div></div>
+        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalReviews || 0}</div><div>Reviews ${tip('dash.stat.reviews')}</div></div>
+        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.totalQuotes || 0}</div><div>Quotes ${tip('dash.stat.quotes')}</div></div>
+        <div class="bg-[var(--card-bg)] p-6 rounded-2xl border"><div class="text-3xl font-black text-accent">${stats.profileViews || 0}</div><div>Profile Views ${tip('dash.stat.views')}</div></div>
       </div>
 
       ${subInfo.subscription_tier !== 'basic' && viewData.length ? `
         <div class="mb-12">
-          <h2 class="text-2xl font-bold mb-4">Profile Views (Last 30 days)</h2>
+          <h2 class="text-2xl font-bold mb-4">Profile Views (Last 30 days) ${tip('dash.viewsChart')}</h2>
           <canvas id="viewsChart" class="bg-[var(--card-bg)] p-4 rounded-2xl"></canvas>
         </div>
       ` : ''}
@@ -1685,7 +1688,7 @@ async function initDashboard() {
         <!-- LEFT COLUMN: BOOKINGS HISTORY + SERVICES -->
         <div>
           <!-- BOOKINGS HISTORY WITH FILTERS -->
-          <h2 class="text-2xl font-bold mb-4">Bookings History</h2>
+          <h2 class="text-2xl font-bold mb-4">Bookings History ${tip('dash.bookings')}</h2>
           <div class="mb-4 flex flex-wrap gap-2">
             <button onclick="filterBookings('all')" class="btn-secondary text-xs py-1.5 px-3 booking-filter active" data-filter="all">All</button>
             <button onclick="filterBookings('pending')" class="btn-secondary text-xs py-1.5 px-3 booking-filter" data-filter="pending">🟡 Pending</button>
@@ -1712,7 +1715,7 @@ async function initDashboard() {
           </div>
 
           <!-- SERVICES / CARS / ROOMS SECTION -->
-          <h2 class="text-2xl font-bold mt-8 mb-4">${isCarRental ? `🚗 Your Cars ${services.length ? `(${services.length})` : ''}` : isAccommodation ? `🛏️ Your Rooms ${services.length ? `(${services.length})` : ''}` : 'Services'}</h2>
+          <h2 class="text-2xl font-bold mt-8 mb-4">${isCarRental ? `🚗 Your Cars ${services.length ? `(${services.length})` : ''}` : isAccommodation ? `🛏️ Your Rooms ${services.length ? `(${services.length})` : ''}` : 'Services'} ${tip('dash.services', { ideas: profile.category, fill: '#addServiceForm input[name="name"]' })}</h2>
           <p class="text-sm text-[var(--foreground-muted)] -mt-3 mb-4">${isCarRental ? 'Add as many cars as you like. Each one gets its own photos, price, and availability toggle — clients only ever see cars marked Available.' : isAccommodation ? 'Add as many room types as you like. Each one gets its own photos, price, and availability toggle — clients only ever see rooms marked Available.' : 'Manage the services you offer clients.'}</p>
           <div id="servicesList" class="space-y-2 mb-4">${servicesHtml || `<div class="text-[var(--foreground-muted)] text-center py-6 bg-[var(--card-bg)] rounded-2xl border">${isCarRental ? 'No cars added yet.' : isAccommodation ? 'No rooms added yet.' : 'No services added yet.'}</div>`}</div>
           <form id="addServiceForm" class="bg-[var(--card-bg)] p-5 rounded-2xl border space-y-3">
@@ -1730,10 +1733,11 @@ async function initDashboard() {
 
         <!-- RIGHT COLUMN: PROFILE + HOURS -->
         <div>
-          <h2 class="text-2xl font-bold mb-4">Business Profile</h2>
+          <h2 class="text-2xl font-bold mb-4">Business Profile ${tip('dash.profile')}</h2>
           <form id="profileForm" class="bg-[var(--card-bg)] p-4 rounded-xl border space-y-3">
             <input name="business_name" value="${escapeHtml(profile.business_name || '')}" placeholder="Business Name" class="w-full p-2 border rounded-lg">
             <textarea name="description" placeholder="Description" rows="3" class="w-full p-2 border rounded-lg">${escapeHtml(profile.description || '')}</textarea>
+            <label class="text-xs font-black block -mb-2">Category ${tip('dash.category', { ideas: 'auto' })}</label>
             <select name="category" class="w-full p-2 border rounded-lg bg-[var(--bg-main)] border-[var(--border)] text-[var(--foreground)]">
               <option value="">Select Category</option>
               ${[
@@ -1782,7 +1786,7 @@ async function initDashboard() {
             <button type="submit" class="btn-primary w-full">Update Profile</button>
           </form>
 
-          <h2 class="text-2xl font-bold mt-8 mb-4">Business Hours</h2>
+          <h2 class="text-2xl font-bold mt-8 mb-4">Business Hours ${tip('dash.hours')}</h2>
           <form id="hoursForm" class="bg-[var(--card-bg)] p-4 rounded-xl border">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               ${hoursHtml}
@@ -1796,7 +1800,7 @@ async function initDashboard() {
     // Google Calendar sync section
     html += `
       <div class="mt-12 border-t pt-8">
-        <h2 class="text-2xl font-bold mb-4">📅 Google Calendar Sync</h2>
+        <h2 class="text-2xl font-bold mb-4">📅 Google Calendar Sync ${tip('dash.calendar')}</h2>
         <p class="text-sm text-[var(--foreground-muted)] mb-4">Connect your Google Calendar so new bookings are automatically added as events, and cancelled bookings are removed.</p>
         <div class="bg-[var(--card-bg)] p-4 rounded-xl border flex items-center justify-between flex-wrap gap-3">
           <div class="font-medium" id="calendarStatusText">Checking status...</div>
@@ -1811,7 +1815,7 @@ async function initDashboard() {
     // Quote Requests section
     html += `
       <div class="mt-12 border-t pt-8">
-        <h2 class="text-2xl font-bold mb-4">📋 Quote Requests</h2>
+        <h2 class="text-2xl font-bold mb-4">📋 Quote Requests ${tip('dash.quotes')}</h2>
         <p class="text-sm text-[var(--foreground-muted)] mb-4">Direct requests and broadcast requests for your service category. Higher-priority requests (from your subscription tier ranking) are listed first.</p>
         ${quotes.length === 0 ? '<div class="text-[var(--foreground-muted)] text-center py-6 bg-[var(--card-bg)] rounded-xl border">No quote requests yet.</div>' : `
         <div class="space-y-3">
@@ -1840,7 +1844,7 @@ async function initDashboard() {
     // Reviews section
     html += `
       <div class="mt-12 border-t pt-8">
-        <h2 class="text-2xl font-bold mb-4">⭐ Reviews</h2>
+        <h2 class="text-2xl font-bold mb-4">⭐ Reviews ${tip('dash.reviews')}</h2>
         <p class="text-sm text-[var(--foreground-muted)] mb-4">Reply to reviews to show clients you're engaged. Your reply appears publicly under the review.</p>
         ${reviews.length === 0 ? '<div class="text-[var(--foreground-muted)] text-center py-6 bg-[var(--card-bg)] rounded-xl border">No reviews yet.</div>' : `
         <div class="space-y-3">
@@ -1885,7 +1889,7 @@ async function initDashboard() {
     if (disputes.length > 0) {
       html += `
         <div class="mt-12 border-t pt-8">
-          <h2 class="text-2xl font-bold mb-4">🚩 Reported Issues</h2>
+          <h2 class="text-2xl font-bold mb-4">🚩 Reported Issues ${tip('dash.issues')}</h2>
           <p class="text-sm text-[var(--foreground-muted)] mb-4">Issues a client has raised about a booking. Our team reviews these; resolutions will show here once decided.</p>
           <div class="space-y-3">
             ${disputes.map(d => `
@@ -1914,7 +1918,7 @@ async function initDashboard() {
     if (!isCarRental && !isAccommodation) {
       html += `
         <div class="mt-12 border-t pt-8">
-          <h2 class="text-2xl font-bold mb-4">📸 Portfolio</h2>
+          <h2 class="text-2xl font-bold mb-4">📸 Portfolio ${tip('dash.portfolio')}</h2>
           <p class="text-sm text-[var(--foreground-muted)] mb-4">Showcase your work to potential clients.</p>
           <div id="portfolioGrid" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
             ${portfolioItems.length ? portfolioItems.map(item => `
