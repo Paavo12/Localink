@@ -1676,7 +1676,7 @@ async function initDashboard() {
 
       ${subInfo.subscription_tier !== 'basic' && viewData.length ? `
         <div class="mb-12">
-          <h2 class="text-2xl font-bold mb-4">Profile Views (Last 30 days) ${tip('dash.viewsChart')}</h2>
+          <h2 class="text-2xl font-bold mb-4">Profile Views (Last ${subInfo.subscription_tier === 'premium' ? 30 : 7} days) ${tip('dash.viewsChart')}</h2>
           <canvas id="viewsChart" class="bg-[var(--card-bg)] p-4 rounded-2xl"></canvas>
         </div>
       ` : ''}
