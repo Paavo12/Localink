@@ -9,9 +9,6 @@ and add new ones as they come up.
   book a service as a customer, and scan the check-in QR code.
 - [ ] **Check light mode.** Look at the sign-up page and dashboard (especially the
   (i) popovers) with the phone or computer set to light mode.
-- [ ] **Lock down the database.** Turn off Public access on the Railway Postgres
-  service, then regenerate its password (Credentials) and check the site still
-  works. The password was exposed while sending the confirmation emails.
 
 ## Next
 
@@ -27,6 +24,8 @@ and add new ones as they come up.
 
 ## Done
 
+- [x] Database locked down: Public access off, password regenerated, site checked
+  (9 Dec 2026). Turn Public access on only while running a script, then off again.
 - [x] Confirmation emails sent to the 5 accounts made before email confirmation
   existed (9 Dec 2026). To repeat later against the live database, set
   `DATABASE_URL` to Railway's `DATABASE_PUBLIC_URL` and run
